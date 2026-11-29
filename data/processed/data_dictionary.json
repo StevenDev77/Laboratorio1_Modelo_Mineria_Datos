@@ -1,7 +1,7 @@
 {
   "dataset_name": "Microservices Security Vulnerabilities Dataset (SEMMA-ESPE)",
-  "version": "1.0.0",
-  "total_records": 550,
+  "version": "2.0.0",
+  "total_records": 529,
   "description": "Conjunto de datos estructurado y etiquetado con fragmentos de código fuente y configuraciones de microservicios para la clasificación supervisada de vulnerabilidades conforme a OWASP Top 10:2025 y OWASP API Security Top 10:2023.",
   "fields": {
     "id": {
@@ -16,8 +16,20 @@
     },
     "source": {
       "type": "categorical",
-      "values": ["OWASP_Benchmark", "NIST_SARD", "RealWorld_Microservices", "Controlled_Lab"],
-      "description": "Procedencia del ejemplo (repositorios públicos curados o casos controlados)."
+      "values": ["Controlled_Lab"],
+      "description": "Procedencia del ejemplo. El dataset distribuido contiene casos controlados; las fuentes públicas de referencia están en data/raw/sources_manifest.csv."
+    },
+    "project_id": {
+      "type": "string",
+      "description": "Proyecto o colección de origen; se usa para preservar el aislamiento entre particiones."
+    },
+    "group_id": {
+      "type": "string",
+      "description": "Familia de ejemplos equivalentes. Ningún grupo puede cruzar train, validación y test."
+    },
+    "content_hash": {
+      "type": "string",
+      "description": "SHA-256 del fragmento normalizado para detectar duplicados y variantes sintéticas."
     },
     "code_snippet": {
       "type": "text",
