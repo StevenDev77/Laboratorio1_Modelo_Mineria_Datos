@@ -5,6 +5,7 @@ Utiliza el pipeline y modelo serializados de SEMMA para clasificar patrones y as
 
 import os
 import json
+import re
 import joblib
 import numpy as np
 from typing import List, Dict, Any
@@ -25,6 +26,17 @@ CATEGORY_DESCRIPTIONS = {
     "RATE_LIMIT_ABSENCE": "Ausencia de límite de consumo de recursos o rate limiting en endpoint",
     "MASS_ASSIGNMENT": "Modificación no controlada de propiedades del objeto (Mass Assignment)",
     "EXCEPTIONAL_HANDLING": "Manejo inadecuado de excepciones o silenciamiento de fallas críticas"
+}
+
+EVIDENCE_PATTERNS = {
+    "SQL_INJECTION": r"\b(select|insert|update|delete)\b.*(\+|f[\"']|\$\{)|\b(query|executequery)\s*\(",
+    "COMMAND_INJECTION": r"\b(os\.system|subprocess|execsync|runtime\.getruntime|processbuilder)\b",
+    "WEAK_CRYPTO_HASH": r"\b(md5|sha1|des|ecb)\b",
+    "HARDCODED_SECRET": r"(password|secret|api[_-]?key|private[_-]?key)\s*[:=]",
+    "SECURITY_MISCONFIG": r"(debug\s*=\s*true|origin\s*:\s*['\"]\*|csrf\(\)\.disable|user root)",
+    "SSRF": r"\b(requests\.get|urllib\.request|openstream|axios\.get|fetch)\s*\(",
+    "MASS_ASSIGNMENT": r"\b(setattr|copyproperties|findbyidandupdate|req\.body)\b",
+    "EXCEPTIONAL_HANDLING": r"(except\s+exception|catch\s*\(|traceback\.format_exc)",
 }
 
 class VulnerabilityClassifierEngine:
@@ -71,7 +83,12 @@ class VulnerabilityClassifierEngine:
             "EXCEPTIONAL_HANDLING": "CWE-703"
         }
 
-    def predict_candidates(self, candidates: List[Dict[str, Any]], confidence_threshold: float = 0.55) -> List[Dict[str, Any]]:
+    def predict_candidates(
+        self,
+        candidates: List[Dict[str, Any]],
+        confidence_threshold: float = 0.55,
+        standards: set[str] | None = None,
+    ) -> List[Dict[str, Any]]:
         if not candidates:
             return []
 
@@ -94,7 +111,11 @@ class VulnerabilityClassifierEngine:
                 continue
 
             cand = candidates[idx]
-            loc_key = (cand["file"], cand["start_line"], predicted_class)
+            evidence_pattern = EVIDENCE_PATTERNS.get(predicted_class)
+            if evidence_pattern and not re.search(evidence_pattern, cand["snippet"], re.IGNORECASE | re.DOTALL):
+                continue
+            finding_line = cand.get("evidence_line", cand["start_line"])
+            loc_key = (cand["file"], finding_line, predicted_class)
             if loc_key in seen_locations:
                 continue
             seen_locations.add(loc_key)
@@ -104,6 +125,13 @@ class VulnerabilityClassifierEngine:
 
             owasp_top10 = cwe_info.get("owasp_top10_2025", "N/A")
             owasp_api = cwe_info.get("owasp_api_2023", "N/A")
+            enabled_standards = standards or {"owasp2025", "api2023"}
+            if "owasp2025" not in enabled_standards:
+                owasp_top10 = "N/A"
+            if "api2023" not in enabled_standards:
+                owasp_api = "N/A"
+            if owasp_top10 == "N/A" and owasp_api == "N/A":
+                continue
             severity = cwe_info.get("severity", "Media")
             recommendation = cwe_info.get("recommendation", "Revisar y corregir conforme a guías OWASP.")
             problem_desc = CATEGORY_DESCRIPTIONS.get(predicted_class, cwe_info.get("description", "Vulnerabilidad potencial detectada"))
@@ -112,7 +140,7 @@ class VulnerabilityClassifierEngine:
                 "id": f"HALLAZGO_{finding_counter:03d}",
                 "service": cand["service"],
                 "file": cand["file"],
-                "line": cand["start_line"],
+                "line": finding_line,
                 "category": predicted_class,
                 "cwe": cwe_id,
                 "owasp_top10": owasp_top10,

@@ -5,6 +5,7 @@ Genera las salidas requeridas con evidencias, clasificaciones OWASP y recomendac
 
 import os
 import json
+from html import escape
 from typing import Dict, List, Any
 
 def render_console_summary(scan_result: Dict[str, Any]):
@@ -49,7 +50,7 @@ def generate_html_report(scan_result: Dict[str, Any], output_path: str):
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
 
     findings = scan_result["findings"]
-    p_name = scan_result["project_name"]
+    p_name = escape(str(scan_result["project_name"]))
     n_services = scan_result["microservices_count"]
     n_files = scan_result["files_analyzed_count"]
     n_vulns = len(findings)
@@ -69,24 +70,28 @@ def generate_html_report(scan_result: Dict[str, Any], output_path: str):
             "Baja": "#00b894"
         }.get(f['severity'], "#0984e3")
 
-        escaped_evidence = f['evidence'].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        escaped_evidence = escape(str(f["evidence"]))
+        safe = {key: escape(str(f.get(key, ""))) for key in [
+            "severity", "owasp_top10", "owasp_api", "cwe", "confidence", "service",
+            "file", "line", "problem", "recommendation",
+        ]}
 
         findings_rows += f"""
         <div class="finding-card">
             <div class="finding-header">
                 <div>
                     <span class="finding-id">HALLAZGO #{idx:03d}</span>
-                    <span class="badge" style="background-color: {sev_badge_color}">{f['severity']}</span>
-                    <span class="badge badge-owasp">{f['owasp_top10']}</span>
-                    <span class="badge badge-api">{f['owasp_api']}</span>
-                    <span class="badge badge-cwe">{f['cwe']}</span>
+                    <span class="badge" style="background-color: {sev_badge_color}">{safe['severity']}</span>
+                    <span class="badge badge-owasp">{safe['owasp_top10']}</span>
+                    <span class="badge badge-api">{safe['owasp_api']}</span>
+                    <span class="badge badge-cwe">{safe['cwe']}</span>
                 </div>
                 <div class="confidence">Confianza Modelo: <strong>{f['confidence']*100:.1f}%</strong></div>
             </div>
             <div class="finding-body">
-                <p><strong>Microservicio:</strong> <code>{f['service']}</code> | <strong>Archivo:</strong> <code>{f['file']}</code> (Línea: {f['line']})</p>
-                <p><strong>Descripción:</strong> {f['problem']}</p>
-                <p><strong>Recomendación:</strong> {f['recommendation']}</p>
+                <p><strong>Microservicio:</strong> <code>{safe['service']}</code> | <strong>Archivo:</strong> <code>{safe['file']}</code> (Línea: {safe['line']})</p>
+                <p><strong>Descripción:</strong> {safe['problem']}</p>
+                <p><strong>Recomendación:</strong> {safe['recommendation']}</p>
                 <details>
                     <summary>Ver Evidencia Técnica (Fragmento de Código)</summary>
                     <pre><code>{escaped_evidence}</code></pre>
@@ -238,4 +243,4 @@ def generate_html_report(scan_result: Dict[str, Any], output_path: str):
 </html>
 """
     with open(output_path, "w", encoding="utf-8") as f:
-        f.write(html_content)
+        f.write("\n".join(line.rstrip() for line in html_content.splitlines()) + "\n")

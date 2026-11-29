@@ -63,6 +63,7 @@ def extract_code_candidates(file_info: Dict[str, Any]) -> List[Dict[str, Any]]:
                 "service": file_info["service"],
                 "file": file_info["relative_path"],
                 "start_line": idx + 1,
+                "evidence_line": idx + 1,
                 "snippet": context_snippet
             })
 

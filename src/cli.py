@@ -33,11 +33,12 @@ def run_scan(target_path: str, standards: str, formats: str, output_dir: str):
 
     # 3. Clasificación con modelo de minería de datos
     classifier = VulnerabilityClassifierEngine()
-    findings = classifier.predict_candidates(all_candidates)
-
-    # Filtrar según estándares si se especifican
-    enabled_standards = [s.strip().lower() for s in standards.split(",")]
-    # Por defecto owasp2025 y api2023 están activos
+    enabled_standards = {standard.strip().lower() for standard in standards.split(",") if standard.strip()}
+    valid_standards = {"owasp2025", "api2023"}
+    invalid_standards = enabled_standards - valid_standards
+    if not enabled_standards or invalid_standards:
+        raise ValueError("--standards acepta owasp2025, api2023 o ambos separados por coma.")
+    findings = classifier.predict_candidates(all_candidates, standards=enabled_standards)
 
     # 4. Reportes
     formats_list = [fmt.strip().lower() for fmt in formats.split(",")]
@@ -51,6 +52,7 @@ def run_scan(target_path: str, standards: str, formats: str, output_dir: str):
         "files_analyzed_count": structure["total_files"],
         "findings_count": len(findings),
         "findings": findings,
+        "enabled_standards": sorted(enabled_standards),
         "reports_generated": []
     }
 

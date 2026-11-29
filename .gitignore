@@ -40,3 +40,8 @@ ENV/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Local verification output
+reportes/api-only/
+reportes/final-check/
+test_microservices/reportes/installed-cli/

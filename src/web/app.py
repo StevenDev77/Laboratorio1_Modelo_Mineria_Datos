@@ -38,61 +38,6 @@ def get_classifier():
 def index():
     return render_template("index.html")
 
-@app.route("/api/select-folder", methods=["POST", "GET"])
-def select_folder():
-    """
-    Abre el cuadro de diálogo nativo de Windows / SO para que el usuario seleccione una carpeta.
-    """
-    try:
-        import tkinter as tk
-        from tkinter import filedialog
-
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes("-topmost", True)
-        selected = filedialog.askdirectory(
-            title="Seleccionar Carpeta del Proyecto de Microservicios",
-            initialdir=BASE_DIR
-        )
-        root.destroy()
-
-        if selected:
-            # Normalizar barra inclinada para visualización amigable
-            clean_path = os.path.normpath(selected)
-            return jsonify({"status": "selected", "path": clean_path})
-        else:
-            return jsonify({"status": "cancelled", "path": None})
-    except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
-
-@app.route("/api/open-folder", methods=["POST"])
-def open_folder():
-    """
-    Abre la carpeta en el Explorador de archivos del sistema operativo (Windows Explorer).
-    """
-    data = request.get_json() or {}
-    folder_path = data.get("path", "").strip()
-
-    if not folder_path:
-        folder_path = BASE_DIR
-
-    # Si es ruta relativa, resolver respecto a BASE_DIR
-    if not os.path.isabs(folder_path):
-        folder_path = os.path.abspath(os.path.join(BASE_DIR, folder_path))
-
-    if not os.path.exists(folder_path):
-        return jsonify({"error": f"La carpeta '{folder_path}' no existe."}), 404
-
-    try:
-        if sys.platform == "win32":
-            os.startfile(folder_path)
-        else:
-            import subprocess
-            subprocess.Popen(["xdg-open", folder_path])
-        return jsonify({"status": "opened", "path": folder_path})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
 @app.route("/api/list-local-folders", methods=["GET"])
 def list_local_folders():
     """
@@ -150,9 +95,12 @@ def run_scan():
     target_path = data.get("path", "test_microservices")
     standards = data.get("standards", "owasp2025,api2023")
 
-    full_target_path = os.path.abspath(os.path.join(BASE_DIR, target_path))
-    if not os.path.exists(full_target_path):
-        return jsonify({"error": f"La ruta '{target_path}' no existe en el sistema."}), 400
+    enabled_standards = {item.strip().lower() for item in standards.split(",") if item.strip()}
+    if not enabled_standards or enabled_standards - {"owasp2025", "api2023"}:
+        return jsonify({"error": "Estándares inválidos."}), 400
+    full_target_path = os.path.realpath(os.path.join(BASE_DIR, target_path))
+    if os.path.commonpath([BASE_DIR, full_target_path]) != BASE_DIR or not os.path.isdir(full_target_path):
+        return jsonify({"error": "La ruta debe ser un directorio dentro del proyecto."}), 400
 
     try:
         # 1. Descubrimiento
@@ -167,7 +115,7 @@ def run_scan():
 
         # 3. Clasificación
         engine = get_classifier()
-        findings = engine.predict_candidates(all_candidates)
+        findings = engine.predict_candidates(all_candidates, standards=enabled_standards)
 
         # 4. Guardar reportes en reportes/
         output_dir = os.path.join(BASE_DIR, "reportes")
@@ -183,6 +131,7 @@ def run_scan():
             "files_analyzed_count": structure["total_files"],
             "findings_count": len(findings),
             "findings": findings,
+            "enabled_standards": sorted(enabled_standards),
             "reports_generated": ["reportes/analisis.json", "reportes/analisis.html"]
         }
 

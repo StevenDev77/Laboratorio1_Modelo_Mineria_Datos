@@ -19,7 +19,17 @@ SUPPORTED_EXTENSIONS = {
 SUPPORTED_FILENAMES = {
     "dockerfile": "dockerfile",
     "docker-compose.yml": "yaml",
-    "docker-compose.yaml": "yaml"
+    "docker-compose.yaml": "yaml",
+    "package.json": "dependency_manifest",
+    "requirements.txt": "dependency_manifest",
+    "pom.xml": "dependency_manifest",
+    "build.gradle": "dependency_manifest",
+    "openapi.json": "api_definition",
+    "swagger.json": "api_definition",
+    "openapi.yaml": "api_definition",
+    "openapi.yml": "api_definition",
+    "swagger.yaml": "api_definition",
+    "swagger.yml": "api_definition",
 }
 
 SERVICE_INDICATORS = {
@@ -98,7 +108,7 @@ def discover_project_structure(root_path: str) -> Dict[str, Any]:
                     "relative_path": rel_path.replace("\\", "/"),
                     "absolute_path": full_path,
                     "service": assigned_service,
-                    "extension": ext or fname_lower
+                    "extension": SUPPORTED_FILENAMES.get(fname_lower, ext or fname_lower)
                 }
                 all_files.append(file_info)
                 if assigned_service in microservices:
