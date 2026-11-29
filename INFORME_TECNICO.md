@@ -12,7 +12,7 @@
 ## 1. Resumen Ejecutivo
 El presente proyecto implementa una herramienta inteligente y ejecutable por línea de comandos (**VulnMiner**) orientada a la detección y clasificación estática de patrones de vulnerabilidad en proyectos de software basados en arquitecturas de microservicios. Siguiendo de forma estricta las cinco etapas de la metodología **SEMMA** (*Sample, Explore, Modify, Model, Assess*) y bajo la restricción de **no emplear modelos masivos de lenguaje (LLMs)**, se diseñó, entrenó y evaluó un pipeline de minería de datos supervisado. 
 
-La solución incorpora un conjunto de datos curado de **529 muestras** de código y configuración en **Python, TypeScript, JavaScript, Java, YAML y Dockerfile**, garantizando al menos 144 registros de código seguro. Se implementaron y compararon tres algoritmos de clasificación supervisada: **Random Forest, Support Vector Machine (Linear SVC Calibrado) y Regresión Logística**. El modelo final seleccionado alcanzó una precisión del **100% y Macro F1 de 1.0000** en el conjunto de prueba independiente de 80 registros. 
+La solución incorpora 529 muestras de código y configuración en Python, TypeScript, JavaScript, Java, YAML y Dockerfile, incluyendo 144 registros seguros. Compara Random Forest, Support Vector Machine calibrado y Regresión Logística mediante ajuste sobre validación. Las métricas se regeneran en `reports/eval_metrics.json` con una partición agrupada por hash normalizado, que evita filtrar variantes de una misma familia entre conjuntos.
 
 Integrado en una herramienta CLI, VulnMiner permite descubrir automáticamente microservicios en un repositorio raíz, inspeccionar el código fuente y las configuraciones de despliegue, y clasificar los hallazgos correlacionándolos simultáneamente con **OWASP Top 10:2025** y **OWASP API Security Top 10:2023**, exportando reportes detallados en consola, **JSON** y **HTML**.
 
@@ -24,7 +24,7 @@ Integrado en una herramienta CLI, VulnMiner permite descubrir automáticamente m
 > *¿En qué medida un modelo de minería de datos desarrollado mediante la metodología SEMMA permite identificar y clasificar posibles vulnerabilidades de seguridad en proyectos basados en arquitecturas de microservicios, conforme a OWASP Top 10:2025 y OWASP API Security Top 10:2023?*
 
 ### 2.2. Respuesta y Hallazgos Principales
-La aplicación de la metodología SEMMA combinada con extracción híbrida de características (vectorización TF-IDF tokenizada junto con un extractor de rasgos sintácticos de seguridad) demuestra ser altamente efectiva para discriminar entre código vulnerable y seguro, alcanzando una sensibilidad (Recall) del 100% y 0 falsos positivos en el conjunto de prueba. Permite mapear con precisión quirúrgica debilidades técnicas como Inyecciones SQL (CWE-89), Inyecciones de Comandos (CWE-78), Autorización a Nivel de Objeto BOLA/IDOR (CWE-639), y Criptografía Débil (CWE-327) hacia sus identificadores oficiales en OWASP Top 10:2025 y OWASP API Security Top 10:2023.
+SEMMA combina vectorización TF-IDF y rasgos sintácticos para priorizar posibles hallazgos. Tras aislar familias de variantes, las métricas son inferiores a las obtenidas con partición aleatoria; por ello los resultados se presentan como señales para revisión humana, no vulnerabilidades confirmadas. El modelo mapea clases técnicas como SQL Injection (CWE-89), Command Injection (CWE-78), BOLA/IDOR (CWE-639) y criptografía débil (CWE-327) a los estándares OWASP.
 
 ---
 
@@ -37,10 +37,10 @@ Se recopiló y etiquetó un dataset de **529 registros** a partir de patrones de
 - **Casos de arquitecturas de microservicios reales y controlados de laboratorio** (NestJS, FastAPI, Express, Spring Boot, Docker, Kubernetes).
 
 #### Distribución y Partición de Datos
-El conjunto de datos se dividió de forma estratificada conservando las proporciones de las clases técnicas:
-- **Entrenamiento (70%):** 370 muestras.
-- **Validación (15%):** 79 muestras.
-- **Prueba independiente (15%):** 80 muestras.
+El conjunto se divide por familias de contenido (`group_id`) mediante búsqueda reproducible de particiones agrupadas. Esto evita que variantes equivalentes aparezcan en más de un conjunto:
+- **Entrenamiento:** 368 muestras (69.6%).
+- **Validación:** 83 muestras (15.7%).
+- **Prueba independiente:** 78 muestras (14.7%).
 
 ```
 Total Registros: 529
@@ -94,7 +94,7 @@ Para transformar los fragmentos de código fuente en representaciones matemátic
    - Peticiones salientes no validadas (SSRF).
    - Credenciales embebidas (API keys, contraseñas, secretos JWT).
 
-La matriz resultante para entrenamiento posee dimensiones **(370, 2516)**. El pipeline completo fue serializado en `models/feature_pipeline.joblib`.
+La matriz resultante para entrenamiento posee dimensiones **(368, 2516)**. El pipeline completo fue serializado en `models/feature_pipeline.joblib`.
 
 ---
 
@@ -103,27 +103,23 @@ Se seleccionaron y compararon experimentalmente tres algoritmos supervisados cl�
 
 | Algoritmo | Tiempo Entrenamiento | Accuracy Validación | Macro F1-Score | Weighted F1-Score |
 |---|---|---|---|---|
-| **Random Forest (150 estimadores)** | 0.1826 s | 0.9747 | 0.9832 | 0.9751 |
-| **Linear SVM (Calibrated Classifier)** | **0.4515 s** | **1.0000** | **1.0000** | **1.0000** |
-| **Logistic Regression (C=2.0)** | 0.1334 s | 0.9873 | 0.9922 | 0.9877 |
+| **Random Forest (100 estimadores)** | 8.8670 s | 0.5542 | 0.7268 | 0.5377 |
+| **Linear SVM (Calibrated Classifier, C=0.5)** | **9.0213 s** | **0.7590** | **0.8782** | 0.7170 |
+| **Logistic Regression (C=0.5)** | 3.1635 s | 0.7470 | 0.8593 | **0.7599** |
 
-**Criterio de Selección:** Se seleccionó **Support Vector Machine (Linear SVC Calibrado)** como el modelo campeón debido a que maximiza el *Macro F1-Score*, garantizando que las clases minoritarias (ej. `MASS_ASSIGNMENT`, `RATE_LIMIT_ABSENCE`) no se vean opacadas por las clases mayoritarias. Además, la calibración por sigmoide (`CalibratedClassifierCV`) proporciona probabilidades reales (`predict_proba`) esenciales para calcular el nivel de confianza reportado al usuario.
+**Criterio de Selección:** El modelo campeón se determina en cada ejecución por Macro F1 en validación. Los parámetros, la semilla, la estrategia de partición y los resultados comparativos se conservan en `models/model_metadata.json` y `reports/model_comparison.json`.
 
 ---
 
 ### 3.5. Fase 5: Assess (Evaluación sobre Conjunto de Prueba Independiente)
-Se evaluó el modelo sobre el conjunto de test ciego de **80 muestras**.
+Se evalúa el modelo sobre un conjunto de test aislado por familias de contenido. Los tamaños y valores exactos se regeneran en `reports/eval_metrics.json`.
 
 #### Métricas de Clasificación
-- **Accuracy Global:** 1.0000 (100%)
-- **Macro Avg Precision / Recall / F1:** 1.0000 / 1.0000 / 1.0000
-- **Weighted Avg F1:** 1.0000
+- Se reportan Accuracy, Precision, Recall, F1 macro, F1 ponderado y métricas por clase.
+- La evaluación no interpreta métricas perfectas de variantes similares como evidencia de generalización.
 
 #### Matriz de Confusión y Análisis Binario
-- **Verdaderos Positivos (TP):** 58 vulnerabilidades detectadas correctamente.
-- **Verdaderos Negativos (TN):** 22 muestras de código seguro validadas correctamente.
-- **Falsos Positivos (FP):** 0 (ningún fragmento seguro fue clasificado como vulnerable).
-- **Falsos Negativos (FN):** 0 (ninguna vulnerabilidad pasó desapercibida).
+- Los valores TP, TN, FP y FN se calculan en cada ejecución y quedan incluidos en `reports/eval_metrics.json`.
 
 El gráfico de la matriz de confusión generado se ubica en `reports/figures/confusion_matrix.png`.
 
@@ -178,10 +174,11 @@ El motor detectó e identificó automáticamente los 4 microservicios, analizó 
 ## 6. Limitaciones y Trabajo Futuro
 1. **Validación Dinámica de Flujos de Negocio:** La detección de ciertas categorías (como control de acceso a nivel de objeto o autorización de funciones) a nivel puramente estático requiere de inferencia contextual; en escenarios complejos de lógica de negocio, se recomienda complementar los hallazgos con pruebas dinámicas (DAST) o análisis de grafos de flujo de control (CFG).
 2. **Extensión a Grafos Sintácticos Abstractos (AST):** El modelo actual combina TF-IDF y heurísticas sintácticas vectorizadas. Incorporar un analizador de AST específico por lenguaje permitiría rastrear flujos de tainted data (datos contaminados) a través de múltiples capas de servicios.
+3. **Cobertura y validación externa:** Las 20 categorías OWASP están catalogadas en `data/reference/owasp_catalog.json`; las que no cuentan con evidencia suficiente se declaran como no evaluadas. `test_microservices/` es un fixture interno y la demostración final debe ejecutarse con `src.semma.external_assess` sobre el repositorio externo autorizado por el docente.
 
 ---
 
 ## 7. Conclusiones
 1. La metodología SEMMA proporcionó un marco riguroso y sistemático para guiar desde el muestreo y depuración de datos hasta la evaluación cuantitativa de modelos supervisados en ciberseguridad.
 2. Los modelos clásicos de aprendizaje supervisado (especialmente SVM con regularización lineal y funciones de costo balanceadas) demuestran un rendimiento superior en velocidad de inferencia (menor a medio segundo), reproducibilidad y bajo consumo de recursos computacionales frente a alternativas pesadas como los LLMs.
-3. VulnMiner cumple a cabalidad con la totalidad de requerimientos funcionales y técnicos establecidos en la guía del laboratorio, constituyendo una herramienta práctica y extensible para auditorías de seguridad en arquitecturas de microservicios.
+3. VulnMiner incorpora los entregables reproducibles de SEMMA, CLI, reportes y catálogo OWASP; la demostración externa queda pendiente de ejecutar sobre el repositorio que proporcione el docente.

@@ -19,7 +19,7 @@ entregables/
 │
 ├── fase_1_sample/                            # FASE 1: SAMPLE (MUESTREO Y SELECCIÓN)
 │   ├── dataset_vulnerabilidades.csv          # Dataset etiquetado (529 registros)
-│   ├── train.csv, val.csv, test.csv          # Partición estratificada 70% / 15% / 15%
+│   ├── train.csv, val.csv, test.csv          # Partición agrupada cercana a 70% / 15% / 15%
 │   ├── data_dictionary.json                  # Diccionario de datos
 │   ├── cwe_owasp_mapping.json                # Correspondencias CWE - OWASP
 │   ├── descripcion_fuentes_y_muestreo.md     # Fuentes, justificación de muestreo y mapeo
@@ -40,7 +40,7 @@ entregables/
 │
 ├── fase_3_modify/                            # FASE 3: MODIFY (PREPARACIÓN Y TRANSFORMACIÓN)
 │   ├── feature_pipeline.joblib               # Pipeline reproducible serializado
-│   ├── matriz_caracteristicas_info.md        # Documentación de la matriz (370 x 2516)
+│   ├── matriz_caracteristicas_info.md        # Documentación de la matriz (368 x 2516)
 │   ├── justificacion_transformaciones.md     # Justificación técnica TF-IDF + Rasgos sintácticos
 │   └── modify.py                             # Script de extracción y preprocesamiento
 │
