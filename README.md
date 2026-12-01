@@ -85,39 +85,7 @@ Seguro2P/
 ---
 
 ### Guía Rápida para Windows (PowerShell / CMD)
-
-#### Opción A: Instalación global en 1 paso con `pipx` (recomendada, sin clonar el repo)
-Permite ejecutar `vulnminer` desde cualquier carpeta sin activar entornos virtuales:
-```powershell
-python -m pip install --user pipx
-python -m pipx ensurepath
-# Cierra y vuelve a abrir PowerShell/CMD si es la primera vez que usas pipx
-pipx install "git+https://github.com/StevenDev77/Laboratorio1_Modelo_Mineria_Datos.git"
-```
-
-#### Opción B: Instalación con entorno virtual (`venv`)
-```powershell
-python -m venv C:\vulnminer-env
-C:\vulnminer-env\Scripts\Activate.ps1
-pip install "git+https://github.com/StevenDev77/Laboratorio1_Modelo_Mineria_Datos.git"
-```
-
-#### Opción C: Si ya clonaste el repositorio en Windows
-```powershell
-git clone https://github.com/StevenDev77/Laboratorio1_Modelo_Mineria_Datos.git
-cd Laboratorio1_Modelo_Mineria_Datos
-pip install -e .
-```
-
-#### Ejecutar el análisis en cualquier proyecto de microservicios (Windows)
-```powershell
-cd C:\ruta\a\tu-proyecto-microservicios
-vulnminer scan . --standards owasp2025,api2023 --format json,html --output ./reportes
-```
-*(Los reportes se generan en `.\reportes\analisis.json` y `.\reportes\analisis.html` dentro de tu proyecto).*
-
----
-
+C
 ### Guía Rápida para Linux (Ubuntu / Debian / Fedora / Arch)
 
 #### Opción A: Instalación global en 1 paso con `pipx` (recomendada, sin clonar el repo)
