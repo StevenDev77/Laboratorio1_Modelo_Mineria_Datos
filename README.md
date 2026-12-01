@@ -79,33 +79,94 @@ Seguro2P/
 
 ### Requisitos del Sistema
 - Python 3.10 o superior (compatible y probado en Python 3.14).
-- Paquetes requeridos: `scikit-learn`, `pandas`, `numpy`, `matplotlib`, `seaborn`, `joblib`.
+- Git instalado (para instalación directa desde GitHub).
+- Paquetes requeridos (instalados automáticamente con `pip`): `Flask`, `joblib`, `matplotlib`, `numpy`, `pandas`, `scikit-learn`, `seaborn`.
 
-### Instalación Rápida en Otra Computadora (1 solo comando, sin clonar)
-Para instalar la herramienta CLI `vulnminer` (junto con el modelo entrenado y los mapeos OWASP) directamente desde GitHub en una máquina nueva:
+---
 
-**Opción recomendada (global con `pipx`, queda disponible en cualquier carpeta):**
-```bash
-pip install pipx
-pipx ensurepath
+### Guía Rápida para Windows (PowerShell / CMD)
+
+#### Opción A: Instalación global en 1 paso con `pipx` (recomendada, sin clonar el repo)
+Permite ejecutar `vulnminer` desde cualquier carpeta sin activar entornos virtuales:
+```powershell
+python -m pip install --user pipx
+python -m pipx ensurepath
+# Cierra y vuelve a abrir PowerShell/CMD si es la primera vez que usas pipx
 pipx install "git+https://github.com/StevenDev77/Laboratorio1_Modelo_Mineria_Datos.git"
 ```
 
-**Opción directa con `pip` (en entorno virtual o global):**
-```bash
+#### Opción B: Instalación con entorno virtual (`venv`)
+```powershell
+python -m venv C:\vulnminer-env
+C:\vulnminer-env\Scripts\Activate.ps1
 pip install "git+https://github.com/StevenDev77/Laboratorio1_Modelo_Mineria_Datos.git"
 ```
 
-Luego entra al directorio raíz de cualquier proyecto de microservicios y ejecuta:
-```bash
-cd ruta/a/tu-proyecto-microservicios
-vulnminer scan . --standards owasp2025,api2023 --format json,html --output ./reportes
-```
-
-### Instalación de Dependencias (si ya clonaste el repositorio)
-```bash
+#### Opción C: Si ya clonaste el repositorio en Windows
+```powershell
+git clone https://github.com/StevenDev77/Laboratorio1_Modelo_Mineria_Datos.git
+cd Laboratorio1_Modelo_Mineria_Datos
 pip install -e .
 ```
+
+#### Ejecutar el análisis en cualquier proyecto de microservicios (Windows)
+```powershell
+cd C:\ruta\a\tu-proyecto-microservicios
+vulnminer scan . --standards owasp2025,api2023 --format json,html --output ./reportes
+```
+*(Los reportes se generan en `.\reportes\analisis.json` y `.\reportes\analisis.html` dentro de tu proyecto).*
+
+---
+
+### Guía Rápida para Linux (Ubuntu / Debian / Fedora / Arch)
+
+#### Opción A: Instalación global en 1 paso con `pipx` (recomendada, sin clonar el repo)
+En distribuciones Linux modernas (Ubuntu 23.04+, Debian 12+, etc.), `pipx` evita conflictos con el Python del sistema (`externally-managed-environment`):
+```bash
+# Ubuntu / Debian:
+sudo apt update && sudo apt install -y python3 python3-pip python3-venv pipx git
+# (En Fedora: sudo dnf install -y python3 python3-pip pipx git)
+# (En Arch: sudo pacman -S python python-pipx git)
+
+pipx ensurepath
+# Recarga tu shell (o cierra y abre la terminal):
+source ~/.bashrc
+
+pipx install "git+https://github.com/StevenDev77/Laboratorio1_Modelo_Mineria_Datos.git"
+```
+
+#### Opción B: Instalación con entorno virtual (`venv`)
+```bash
+python3 -m venv ~/vulnminer-env
+source ~/vulnminer-env/bin/activate
+pip install "git+https://github.com/StevenDev77/Laboratorio1_Modelo_Mineria_Datos.git"
+```
+
+#### Opción C: Si ya clonaste el repositorio en Linux
+```bash
+git clone https://github.com/StevenDev77/Laboratorio1_Modelo_Mineria_Datos.git
+cd Laboratorio1_Modelo_Mineria_Datos
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e .
+```
+
+#### Ejecutar el análisis en cualquier proyecto de microservicios (Linux)
+```bash
+cd /ruta/a/tu-proyecto-microservicios
+vulnminer scan . --standards owasp2025,api2023 --format json,html --output ./reportes
+```
+*(Los reportes se generan en `./reportes/analisis.json` y `./reportes/analisis.html` dentro de tu proyecto).*
+
+---
+
+### Estructuras de Microservicios Soportadas
+`vulnminer` descubre automáticamente servicios heterogéneos dentro de la carpeta analizada (en nivel 1 o agrupados en subcarpetas como `services/` o `apps/`):
+- **API Gateway:** Node/Express, Fastify, `nginx.conf`, `gateway.js`, `Dockerfile`.
+- **NestJS (`user-service`):** `package.json` (`@nestjs/core`), `nest-cli.json`, `src/app.module.ts`, `src/main.ts`.
+- **Spring Boot (`product-service`):** `pom.xml`, `build.gradle`, `build.gradle.kts`, `src/main/java/`, `application.yml`/`application.properties` (en raíz o `src/main/resources/`).
+- **FastAPI / Python (`order-service`):** `requirements.txt`, `pyproject.toml`, `Pipfile`, `app/main.py`, `src/main.py`.
+- **Configuración e Infraestructura:** `docker-compose.yml`, `Dockerfile`, `.env*`, `openapi.*` / `swagger.*`.
 
 ---
 
