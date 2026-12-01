@@ -1,6 +1,6 @@
 {
   "project_name": "test_microservices",
-  "root_path": "C:\\Users\\Asus\\Desktop\\Lab1\\Laboratorio1_Modelo_Mineria_Datos\\test_microservices",
+  "root_path": "C:\\Users\\LENOVO\\Documents\\Seguro2P\\test_microservices",
   "microservices_count": 4,
   "microservices": [
     "api-gateway",
@@ -8,8 +8,8 @@
     "product-service",
     "user-service"
   ],
-  "files_analyzed_count": 11,
-  "findings_count": 19,
+  "files_analyzed_count": 14,
+  "findings_count": 20,
   "findings": [
     {
       "id": "HALLAZGO_001",
@@ -53,10 +53,10 @@
       "owasp_top10": "A02:2025",
       "owasp_api": "API8:2023",
       "problem": "Configuración de seguridad incorrecta o modo depuración activo",
-      "confidence": 0.68,
+      "confidence": 0.57,
       "severity": "Media",
       "status": "Requiere verificación",
-      "evidence": "// Security Misconfiguration: CORS permisivo inseguro con comodin '*'\napp.use(cors({ origin: '*', credentials: true }));",
+      "evidence": "// Security Misconfiguration: CORS permisivo inseguro con comodin '*'\napp.use(cors({ origin: '*', credentials: true }));\n\napp.get('/health', (req, res) => {",
       "recommendation": "Deshabilitar banners de depuración, restringir orígenes permitidos en CORS, ejecutar contenedores como usuarios no privilegiados y aplicar políticas mínimas."
     },
     {
@@ -149,14 +149,30 @@
       "owasp_top10": "A05:2025",
       "owasp_api": "N/A",
       "problem": "Inyección de comandos del sistema operativo sin sanitización",
-      "confidence": 0.74,
+      "confidence": 0.66,
       "severity": "Crítica",
       "status": "Requiere verificación",
-      "evidence": "cmd = \"ping -c 1 \" + host\n    return os.system(cmd)",
+      "evidence": "cmd = \"ping -c 1 \" + host\n    return os.system(cmd)\n\n# Vulnerabilidad Rate Limit Absence (OWASP A06:2025, OWASP API API4:2023, CWE-770)",
       "recommendation": "Evitar invocar shells del SO; emplear APIs nativas del lenguaje o pasar argumentos como listas separadas sin interprete shell habilitado."
     },
     {
       "id": "HALLAZGO_010",
+      "service": "order-service",
+      "file": "order-service/app/main.py",
+      "line": 34,
+      "category": "RATE_LIMIT_ABSENCE",
+      "cwe": "CWE-770",
+      "owasp_top10": "A06:2025",
+      "owasp_api": "API4:2023",
+      "problem": "Ausencia de límite de consumo de recursos o rate limiting en endpoint",
+      "confidence": 0.66,
+      "severity": "Media",
+      "status": "Requiere verificación",
+      "evidence": "# Envío masivo sin middleware de throttling o limitación de tasa\n@app.post(\"/api/v1/orders/send-sms-notification\")\ndef send_sms_notification(phone: str, message: str):\n    # No rate limiting or captcha: SMS bombing / resource exhaustion",
+      "recommendation": "Implementar rate limiting mediante API Gateways o middlewares (e.g. express-rate-limit, slowapi), limitar tamaño de payload y paginar consultas."
+    },
+    {
+      "id": "HALLAZGO_011",
       "service": "order-service",
       "file": "order-service/app/main.py",
       "line": 46,
@@ -172,7 +188,7 @@
       "recommendation": "Manejar excepciones específicas, registrar detalles completos en logs internos y responder al cliente con mensajes de error normalizados sin detalles técnicos."
     },
     {
-      "id": "HALLAZGO_011",
+      "id": "HALLAZGO_012",
       "service": "user-service",
       "file": "user-service/src/auth.service.ts",
       "line": 3,
@@ -188,7 +204,7 @@
       "recommendation": "Extraer secretos a variables de entorno, almacenes seguros (Vault, AWS Secrets Manager) e integrarlos con inyección en tiempo de despliegue."
     },
     {
-      "id": "HALLAZGO_012",
+      "id": "HALLAZGO_013",
       "service": "user-service",
       "file": "user-service/src/auth.service.ts",
       "line": 7,
@@ -204,7 +220,7 @@
       "recommendation": "Adoptar funciones modernas de derivación de claves como Argon2id, PBKDF2 o bcrypt para credenciales y AES-GCM para cifrado simétrico."
     },
     {
-      "id": "HALLAZGO_013",
+      "id": "HALLAZGO_014",
       "service": "user-service",
       "file": "user-service/src/auth.service.ts",
       "line": 9,
@@ -218,22 +234,6 @@
       "status": "Requiere verificación",
       "evidence": "hashPassword(pwd: string): string {\n        return crypto.createHash('md5').update(pwd).digest('hex');\n    }",
       "recommendation": "Adoptar funciones modernas de derivación de claves como Argon2id, PBKDF2 o bcrypt para credenciales y AES-GCM para cifrado simétrico."
-    },
-    {
-      "id": "HALLAZGO_014",
-      "service": "user-service",
-      "file": "user-service/src/auth.service.ts",
-      "line": 5,
-      "category": "HARDCODED_SECRET",
-      "cwe": "CWE-798",
-      "owasp_top10": "A04:2025",
-      "owasp_api": "API2:2023",
-      "problem": "Credenciales, secretos JWT o llaves privadas embebidas en código/configuración",
-      "confidence": 0.71,
-      "severity": "Alta",
-      "status": "Requiere verificación",
-      "evidence": "// Vulnerabilidad Hardcoded Secret (OWASP A04:2025, OWASP API API2:2023, CWE-798)\n    private jwtSecret = \"supersecretpassword123456\";",
-      "recommendation": "Extraer secretos a variables de entorno, almacenes seguros (Vault, AWS Secrets Manager) e integrarlos con inyección en tiempo de despliegue."
     },
     {
       "id": "HALLAZGO_015",
@@ -303,16 +303,32 @@
       "id": "HALLAZGO_019",
       "service": "user-service",
       "file": "user-service/src/users.controller.ts",
+      "line": 16,
+      "category": "BROKEN_AUTHENTICATION",
+      "cwe": "CWE-287",
+      "owasp_top10": "A07:2025",
+      "owasp_api": "API2:2023",
+      "problem": "Mecanismo defectuoso de autenticación o verificación de token JWT insegura",
+      "confidence": 0.56,
+      "severity": "Crítica",
+      "status": "Requiere verificación",
+      "evidence": "// Decodifica el token sin verificar la firma criptográfica ni expiración\n    @Post('profile-data')\n    async getProfileData(@Body('token') token: string) {\n        const decoded = jwt.decode(token);",
+      "recommendation": "Validar firmas de tokens JWT con algoritmos robustos (RS256/ES256), forzar autenticación mutua o verificación de expiración."
+    },
+    {
+      "id": "HALLAZGO_020",
+      "service": "user-service",
+      "file": "user-service/src/users.controller.ts",
       "line": 18,
       "category": "BROKEN_AUTHENTICATION",
       "cwe": "CWE-287",
       "owasp_top10": "A07:2025",
       "owasp_api": "API2:2023",
       "problem": "Mecanismo defectuoso de autenticación o verificación de token JWT insegura",
-      "confidence": 0.61,
+      "confidence": 0.6,
       "severity": "Crítica",
       "status": "Requiere verificación",
-      "evidence": "async getProfileData(@Body('token') token: string) {\n        const decoded = jwt.decode(token);\n        return decoded;",
+      "evidence": "async getProfileData(@Body('token') token: string) {\n        const decoded = jwt.decode(token);\n        return decoded;\n    }",
       "recommendation": "Validar firmas de tokens JWT con algoritmos robustos (RS256/ES256), forzar autenticación mutua o verificación de expiración."
     }
   ],

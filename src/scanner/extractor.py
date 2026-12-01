@@ -52,11 +52,19 @@ def extract_code_candidates(file_info: Dict[str, Any]) -> List[Dict[str, Any]]:
         if not line_clean or line_clean.startswith("//") or line_clean.startswith("#"):
             continue
 
-        # Si contiene palabras clave de interés en seguridad
-        if re.search(r'(execute|query|password|secret|key|system|exec|md5|sha1|cors|debug|openStream|axios|fetch|pass|jwt)', line_clean, re.IGNORECASE):
-            # Tomar línea con 1 anterior y 1 posterior como contexto
+        # Si contiene palabras clave de interés en seguridad y endpoints de microservicios
+        if re.search(
+            r'(execute|query|password|secret|key|system|exec|md5|sha1|cors|debug|openStream|axios|fetch|pass|jwt|'
+            r'allow_origins|enableCors|include-stacktrace|exposure|USER\s+root|createStatement|createNativeQuery|'
+            r'PreAuthorize|UseGuards|RolesGuard|@GetMapping|@PostMapping|@PutMapping|@DeleteMapping|@PatchMapping|'
+            r'@Get\(|@Post\(|@Put\(|@Delete\(|@app\.|@router\.|requests\.|urllib|setattr|copyProperties|'
+            r'findById|traceback|except\s+Exception|catch\s*\(|proxy_pass|API_KEY|TOKEN)',
+            line_clean,
+            re.IGNORECASE,
+        ):
+            # Tomar línea con 1 anterior y 2 posteriores como contexto para capturar sentencias multilínea
             ctx_start = max(0, idx - 1)
-            ctx_end = min(total_lines, idx + 2)
+            ctx_end = min(total_lines, idx + 3)
             context_snippet = "".join(lines[ctx_start:ctx_end]).strip()
 
             candidates.append({

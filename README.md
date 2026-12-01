@@ -81,7 +81,28 @@ Seguro2P/
 - Python 3.10 o superior (compatible y probado en Python 3.14).
 - Paquetes requeridos: `scikit-learn`, `pandas`, `numpy`, `matplotlib`, `seaborn`, `joblib`.
 
-### Instalación de Dependencias
+### Instalación Rápida en Otra Computadora (1 solo comando, sin clonar)
+Para instalar la herramienta CLI `vulnminer` (junto con el modelo entrenado y los mapeos OWASP) directamente desde GitHub en una máquina nueva:
+
+**Opción recomendada (global con `pipx`, queda disponible en cualquier carpeta):**
+```bash
+pip install pipx
+pipx ensurepath
+pipx install "git+https://github.com/StevenDev77/Laboratorio1_Modelo_Mineria_Datos.git"
+```
+
+**Opción directa con `pip` (en entorno virtual o global):**
+```bash
+pip install "git+https://github.com/StevenDev77/Laboratorio1_Modelo_Mineria_Datos.git"
+```
+
+Luego entra al directorio raíz de cualquier proyecto de microservicios y ejecuta:
+```bash
+cd ruta/a/tu-proyecto-microservicios
+vulnminer scan . --standards owasp2025,api2023 --format json,html --output ./reportes
+```
+
+### Instalación de Dependencias (si ya clonaste el repositorio)
 ```bash
 pip install -e .
 ```
