@@ -8,8 +8,11 @@ y realiza la partición estratificada en Train (70%), Val (15%) y Test (15%).
 import os
 import json
 import random
+from pathlib import Path
 import pandas as pd
-from sklearn.model_selection import train_test_split
+
+from src.semma.dataset_validation import content_hash, validate_dataset
+from src.semma.split import write_splits
 
 # Fijar semilla para reproducibilidad
 RANDOM_SEED = 42
@@ -388,6 +391,12 @@ def generate_samples():
             sample_id += 1
 
     df = pd.DataFrame(samples)
+    # El dataset actual contiene casos controlados; sus fuentes públicas son referencias,
+    # no afirmaciones de extracción literal de los repositorios citados.
+    df["source"] = "Controlled_Lab"
+    df["project_id"] = "controlled_lab_v1"
+    df["content_hash"] = df["code_snippet"].map(content_hash)
+    df["group_id"] = "family_" + df["content_hash"].str[:16]
     return df
 
 def run_sample_phase():
@@ -403,27 +412,19 @@ def run_sample_phase():
     df.to_csv(dataset_path, index=False, encoding="utf-8")
     print(f"Dataset guardado en: {dataset_path}")
 
-    # Separación estratificada 70% Train, 15% Val, 15% Test
-    train_df, temp_df = train_test_split(
-        df,
-        test_size=0.30,
-        random_state=RANDOM_SEED,
-        stratify=df["category"]
-    )
-    val_df, test_df = train_test_split(
-        temp_df,
-        test_size=0.50,
-        random_state=RANDOM_SEED,
-        stratify=temp_df["category"]
-    )
+    errors = validate_dataset(df)
+    if errors:
+        raise ValueError("Dataset inválido: " + " ".join(errors))
 
-    train_df.to_csv("data/processed/train.csv", index=False, encoding="utf-8")
-    val_df.to_csv("data/processed/val.csv", index=False, encoding="utf-8")
-    test_df.to_csv("data/processed/test.csv", index=False, encoding="utf-8")
+    quality = write_splits(df, Path("data/processed"))
+    train_df = pd.read_csv("data/processed/train.csv")
+    val_df = pd.read_csv("data/processed/val.csv")
+    test_df = pd.read_csv("data/processed/test.csv")
 
     print(f"Conjunto de Entrenamiento: {len(train_df)} registros ({len(train_df)/len(df)*100:.1f}%)")
     print(f"Conjunto de Validación:    {len(val_df)} registros ({len(val_df)/len(df)*100:.1f}%)")
     print(f"Conjunto de Prueba:        {len(test_df)} registros ({len(test_df)/len(df)*100:.1f}%)")
+    print(f"Control de aislamiento: {quality['shared_groups']} grupos y {quality['shared_content_hashes']} hashes compartidos")
 
 if __name__ == "__main__":
     run_sample_phase()

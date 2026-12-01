@@ -1,9 +1,9 @@
 # FASE 3: MODIFY (DOCUMENTACIÓN DE LA MATRIZ DE CARACTERÍSTICAS)
 
 ## 1. Dimensiones de la Matriz de Características
-- **Conjunto de Entrenamiento (X_train):** (370 filas, 2,516 columnas)
-- **Conjunto de Validación (X_val):** (79 filas, 2,516 columnas)
-- **Conjunto de Prueba (X_test):** (80 filas, 2,516 columnas)
+- **Conjunto de Entrenamiento (X_train):** (368 filas, 2,516 columnas)
+- **Conjunto de Validación (X_val):** (83 filas, 2,516 columnas)
+- **Conjunto de Prueba (X_test):** (78 filas, 2,516 columnas)
 
 ---
 

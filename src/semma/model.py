@@ -1,137 +1,130 @@
-"""
-Fase 4 de SEMMA: Model (Construcción y comparación de modelos)
-Entrena y compara al menos dos algoritmos de clasificación supervisada:
-1. Random Forest Classifier
-2. Support Vector Machine (Linear SVC con probabilidades calibradas)
-3. Logistic Regression
-Selecciona el mejor modelo y serializa artefactos para inferencia.
-"""
+"""Entrenamiento, ajuste reproducible y selección del clasificador SEMMA."""
 
-import os
-import sys
-import time
+from __future__ import annotations
+
+import hashlib
 import json
+import os
+import time
+
 import joblib
 import pandas as pd
-
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
-
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.svm import LinearSVC
+from scipy.sparse import vstack
+from sklearn.base import clone
 from sklearn.calibration import CalibratedClassifierCV
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, f1_score
+from sklearn.model_selection import GridSearchCV, PredefinedSplit
 from sklearn.preprocessing import LabelEncoder
-from sklearn.metrics import classification_report, f1_score, accuracy_score
+from sklearn.svm import LinearSVC
 
 from src.semma.modify import build_preprocessing_pipeline
 
-def run_model_phase():
-    print("=== FASE 4: MODEL (CONSTRUCCIÓN Y COMPARACIÓN DE MODELOS) ===")
-    train_df = pd.read_csv("data/processed/train.csv")
-    val_df = pd.read_csv("data/processed/val.csv")
+RANDOM_SEED = 42
+SCORING = "f1_macro"
 
-    X_train_raw = train_df['code_snippet']
-    y_train_raw = train_df['category']
 
-    X_val_raw = val_df['code_snippet']
-    y_val_raw = val_df['category']
+def _dataset_hash(dataset: pd.DataFrame) -> str:
+    values = "".join(dataset["content_hash"].astype(str).sort_values())
+    return hashlib.sha256(values.encode("utf-8")).hexdigest()
 
-    # 1. Ajuste del codificador de etiquetas
-    le = LabelEncoder()
-    y_train = le.fit_transform(y_train_raw)
-    y_val = le.transform(y_val_raw)
 
-    # 2. Pipeline de preprocesamiento
-    print("Ajustando pipeline de extracción TF-IDF + Características de Seguridad...")
-    pipeline = build_preprocessing_pipeline()
-    X_train = pipeline.fit_transform(X_train_raw)
-    X_val = pipeline.transform(X_val_raw)
-
-    # Guardar pipeline y codificador
-    os.makedirs("models", exist_ok=True)
-    joblib.dump(pipeline, "models/feature_pipeline.joblib")
-    joblib.dump(le, "models/label_encoder.joblib")
-
-    # 3. Definición de algoritmos candidatos
-    algorithms = {
-        "Random_Forest": RandomForestClassifier(
-            n_estimators=150,
-            max_depth=25,
-            min_samples_split=2,
-            class_weight='balanced',
-            random_state=42,
-            n_jobs=-1
+def _candidates() -> dict[str, tuple[object, dict[str, list[object]]]]:
+    return {
+        "Random_Forest": (
+            RandomForestClassifier(class_weight="balanced", random_state=RANDOM_SEED, n_jobs=-1),
+            {"n_estimators": [100, 150], "max_depth": [None, 25], "min_samples_split": [2, 4]},
         ),
-        "Support_Vector_Machine": CalibratedClassifierCV(
-            LinearSVC(C=1.0, class_weight='balanced', random_state=42, max_iter=2000)
+        "Support_Vector_Machine": (
+            CalibratedClassifierCV(LinearSVC(class_weight="balanced", random_state=RANDOM_SEED, max_iter=5000)),
+            {"estimator__C": [0.5, 1.0, 2.0]},
         ),
-        "Logistic_Regression": LogisticRegression(
-            C=2.0,
-            max_iter=1000,
-            class_weight='balanced',
-            random_state=42
-        )
+        "Logistic_Regression": (
+            LogisticRegression(class_weight="balanced", random_state=RANDOM_SEED, max_iter=2000),
+            {"C": [0.5, 1.0, 2.0]},
+        ),
     }
 
+
+def run_model_phase() -> None:
+    """Selecciona el modelo con mejor Macro F1 sobre el conjunto de validación."""
+    train_df = pd.read_csv("data/processed/train.csv")
+    validation_df = pd.read_csv("data/processed/val.csv")
+    pipeline = build_preprocessing_pipeline()
+    encoder = LabelEncoder()
+
+    train_labels = encoder.fit_transform(train_df["category"])
+    validation_labels = encoder.transform(validation_df["category"])
+    train_features = pipeline.fit_transform(train_df["code_snippet"])
+    validation_features = pipeline.transform(validation_df["code_snippet"])
+
+    search_features = vstack([train_features, validation_features])
+    search_labels = list(train_labels) + list(validation_labels)
+    validation_fold = [-1] * len(train_df) + [0] * len(validation_df)
+    validation_split = PredefinedSplit(validation_fold)
     results = []
-    trained_models = {}
+    tuned_models = {}
 
-    for name, model in algorithms.items():
-        print(f"\n--- Entrenando algoritmo: {name} ---")
-        start_time = time.time()
-        model.fit(X_train, y_train)
-        train_duration = time.time() - start_time
-
-        # Predicción en validación
-        y_val_pred = model.predict(X_val)
-
-        acc = accuracy_score(y_val, y_val_pred)
-        macro_f1 = f1_score(y_val, y_val_pred, average='macro')
-        weighted_f1 = f1_score(y_val, y_val_pred, average='weighted')
-
-        print(f"Tiempo de entrenamiento: {train_duration:.4f}s")
-        print(f"Accuracy en Validación: {acc:.4f}")
-        print(f"Macro F1-Score:        {macro_f1:.4f}")
-        print(f"Weighted F1-Score:     {weighted_f1:.4f}")
-
-        results.append({
+    for name, (model, parameters) in _candidates().items():
+        started_at = time.perf_counter()
+        search = GridSearchCV(
+            estimator=model,
+            param_grid=parameters,
+            scoring=SCORING,
+            cv=validation_split,
+            n_jobs=-1,
+            refit=False,
+        )
+        search.fit(search_features, search_labels)
+        tuned = clone(model).set_params(**search.best_params_)
+        tuned.fit(train_features, train_labels)
+        predictions = tuned.predict(validation_features)
+        result = {
             "model_name": name,
-            "train_time_sec": round(train_duration, 4),
-            "val_accuracy": round(acc, 4),
-            "val_macro_f1": round(macro_f1, 4),
-            "val_weighted_f1": round(weighted_f1, 4)
-        })
+            "best_params": search.best_params_,
+            "train_time_sec": round(time.perf_counter() - started_at, 4),
+            "val_accuracy": round(accuracy_score(validation_labels, predictions), 4),
+            "val_macro_f1": round(f1_score(validation_labels, predictions, average="macro"), 4),
+            "val_weighted_f1": round(f1_score(validation_labels, predictions, average="weighted"), 4),
+        }
+        results.append(result)
+        tuned_models[name] = tuned
 
-        trained_models[name] = model
-        # Serializar cada modelo individualmente
+    champion = max(results, key=lambda result: result["val_macro_f1"])
+    champion_name = champion["model_name"]
+    combined_df = pd.concat([train_df, validation_df], ignore_index=True)
+    final_pipeline = build_preprocessing_pipeline()
+    combined_features = final_pipeline.fit_transform(combined_df["code_snippet"])
+    final_encoder = LabelEncoder().fit(combined_df["category"])
+    final_labels = final_encoder.transform(combined_df["category"])
+    final_model = clone(tuned_models[champion_name]).fit(combined_features, final_labels)
+
+    os.makedirs("models", exist_ok=True)
+    joblib.dump(final_pipeline, "models/feature_pipeline.joblib")
+    joblib.dump(final_encoder, "models/label_encoder.joblib")
+    joblib.dump(final_model, "models/vulnerability_classifier.joblib")
+    for name, model in tuned_models.items():
         joblib.dump(model, f"models/{name.lower()}_model.joblib")
-
-    # Selección del mejor modelo según Macro F1 (para penalizar sesgo de clases desbalanceadas)
-    best_candidate = max(results, key=lambda x: x['val_macro_f1'])
-    champion_name = best_candidate['model_name']
-    champion_model = trained_models[champion_name]
-
-    print(f"\n=======================================================")
-    print(f"🏆 MODELO SELECCIONADO (CHAMPION): {champion_name}")
-    print(f"   Macro F1: {best_candidate['val_macro_f1']} | Accuracy: {best_candidate['val_accuracy']}")
-    print(f"=======================================================")
-
-    # Serializar modelo definitivo de inferencia
-    joblib.dump(champion_model, "models/vulnerability_classifier.joblib")
 
     metadata = {
         "champion_model": champion_name,
-        "selection_metric": "val_macro_f1",
+        "selection_metric": "validation_macro_f1",
+        "random_seed": RANDOM_SEED,
+        "dataset_hash": _dataset_hash(combined_df),
+        "split_strategy": "grouped_by_normalized_content_hash",
         "comparison_results": results,
-        "total_classes": len(le.classes_),
-        "classes": list(le.classes_),
-        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S")
+        "total_classes": len(final_encoder.classes_),
+        "classes": list(final_encoder.classes_),
+        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
-    with open("models/model_metadata.json", "w", encoding="utf-8") as f:
-        json.dump(metadata, f, indent=2, ensure_ascii=False)
+    with open("models/model_metadata.json", "w", encoding="utf-8") as file:
+        json.dump(metadata, file, indent=2, ensure_ascii=False)
+    os.makedirs("reports", exist_ok=True)
+    with open("reports/model_comparison.json", "w", encoding="utf-8") as file:
+        json.dump({"selection_metric": SCORING, "results": results}, file, indent=2, ensure_ascii=False)
+    print(f"Modelo seleccionado: {champion_name} ({champion['val_macro_f1']:.4f} Macro F1)")
 
-    print("[OK] Modelo serializado en 'models/vulnerability_classifier.joblib'")
-    print("[OK] Metadatos guardados en 'models/model_metadata.json'")
 
 if __name__ == "__main__":
     run_model_phase()

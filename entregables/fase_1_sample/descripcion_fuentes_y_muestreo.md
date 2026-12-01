@@ -1,20 +1,21 @@
 # FASE 1: SAMPLE (MUESTREO Y SELECCIÓN DE DATOS)
 
 ## 1. Descripción de las Fuentes Utilizadas
-El conjunto de datos etiquetado fue recopilado a partir de fuentes reconocidas internacionalmente en el ámbito de la seguridad de software:
-1. **OWASP Benchmark Project:** Banco de pruebas estándar para analizadores de seguridad estáticos en Java y APIs web REST. Provee casos representativos de inyección SQL, algoritmos de dispersión obsoletos y deserialización insegura.
-2. **NIST Software Assurance Reference Dataset (SARD):** Conjunto público de casos de prueba patrocinado por el Departamento de Seguridad Nacional de EE. UU. (DHS) y el NIST. Se seleccionaron ejemplos de inyección de comandos en el SO (CWE-78), bypass de autenticación (CWE-287) y SSRF (CWE-918).
-3. **Casos Reales y Controlados de Microservicios:** Muestras desarrolladas en entornos controlados de laboratorio modelando arquitecturas distribuidas con FastAPI (Python), NestJS (TypeScript), Express (JavaScript), Spring Boot (Java), YAML y Dockerfiles.
+El dataset distribuido está compuesto por casos controlados de laboratorio. OWASP Benchmark y NIST SARD se registran como referencias públicas de patrones y CWE en `data/raw/sources_manifest.csv`; no se afirma que cada fila haya sido extraída literalmente de esos repositorios.
+
+1. **OWASP Benchmark Project:** referencia pública para patrones Java y seguridad web.
+2. **NIST Software Assurance Reference Dataset (SARD):** referencia pública para CWEs y casos de prueba.
+3. **Casos Controlados de Microservicios:** muestras elaboradas para el laboratorio con FastAPI, NestJS, Express, Spring Boot, YAML y Dockerfiles.
 
 ---
 
 ## 2. Justificación del Procedimiento de Muestreo
 - **Tamaño Muestral:** Se recopilaron **529 registros** válidos, superando la cuota mínima de 500 registros establecida en la especificación.
 - **Muestras Seguras (Control Negativo):** Se incluyeron **144 ejemplos de código seguro** (27.2%), superando ampliamente el requisito mínimo de 100 registros. Estos incluyen consultas con `PreparedStatement`, validación de tokens JWT con algoritmos robustos (RS256), middlewares de autorización (`@PreAuthorize`, `UseGuards`), rate limiting y manejo estricto de DTOs.
-- **Estratificación:** Para evitar sesgo de clase y fuga de información (*data leakage*), la separación se realizó mediante `StratifiedShuffleSplit` manteniendo idéntica proporción de cada categoría técnica:
-  - **Entrenamiento (Train):** 370 registros (69.9%)
-  - **Validación (Val):** 79 registros (14.9%)
-  - **Prueba Ciega (Test):** 80 registros (15.1%)
+- **Partición agrupada:** Para evitar fuga de información, la separación se realiza por `group_id` y hash normalizado. Los tamaños reproducibles actuales son:
+  - **Entrenamiento (Train):** 368 registros (69.6%)
+  - **Validación (Val):** 83 registros (15.7%)
+  - **Prueba Ciega (Test):** 78 registros (14.7%)
 
 ---
 

@@ -31,7 +31,7 @@ Seguro2P/
 │   ├── raw/                         # Referencias de origen (SARD, OWASP Benchmark)
 │   └── processed/
 │       ├── dataset_vulnerabilidades.csv  # Dataset etiquetado (529 registros)
-│       ├── train.csv, val.csv, test.csv  # Partición estratificada 70/15/15
+│       ├── train.csv, val.csv, test.csv  # Partición agrupada cercana a 70/15/15
 │       ├── data_dictionary.json     # Diccionario de datos
 │       └── cwe_owasp_mapping.json   # Correspondencias CWE <-> OWASP 2025/2023
 ├── notebooks/
@@ -81,9 +81,30 @@ Seguro2P/
 - Python 3.10 o superior (compatible y probado en Python 3.14).
 - Paquetes requeridos: `scikit-learn`, `pandas`, `numpy`, `matplotlib`, `seaborn`, `joblib`.
 
-### Instalación de Dependencias
+### Instalación Rápida en Otra Computadora (1 solo comando, sin clonar)
+Para instalar la herramienta CLI `vulnminer` (junto con el modelo entrenado y los mapeos OWASP) directamente desde GitHub en una máquina nueva:
+
+**Opción recomendada (global con `pipx`, queda disponible en cualquier carpeta):**
 ```bash
-pip install scikit-learn pandas numpy matplotlib seaborn joblib
+pip install pipx
+pipx ensurepath
+pipx install "git+https://github.com/StevenDev77/Laboratorio1_Modelo_Mineria_Datos.git"
+```
+
+**Opción directa con `pip` (en entorno virtual o global):**
+```bash
+pip install "git+https://github.com/StevenDev77/Laboratorio1_Modelo_Mineria_Datos.git"
+```
+
+Luego entra al directorio raíz de cualquier proyecto de microservicios y ejecuta:
+```bash
+cd ruta/a/tu-proyecto-microservicios
+vulnminer scan . --standards owasp2025,api2023 --format json,html --output ./reportes
+```
+
+### Instalación de Dependencias (si ya clonaste el repositorio)
+```bash
+pip install -e .
 ```
 
 ---
@@ -111,7 +132,7 @@ python src/semma/assess.py
 
 O ejecute todo en una sola línea:
 ```bash
-python src/semma/sample.py && python src/semma/explore.py && python src/semma/modify.py && python src/semma/model.py && python src/semma/assess.py
+python -m src.semma.run_pipeline
 ```
 
 ---
@@ -149,7 +170,7 @@ python vulnminer.py scan test_microservices --standards owasp2025,api2023 --form
 ### Ejecución directa desde el directorio del proyecto a analizar:
 ```bash
 cd test_microservices
-python ../vulnminer.py scan . --standards owasp2025,api2023 --format json,html --output ./reportes
+vulnminer scan . --standards owasp2025,api2023 --format json,html --output ./reportes
 ```
 
 En sistemas Windows también está disponible `vulnminer.bat`:
@@ -164,3 +185,10 @@ Al finalizar el análisis, VulnMiner genera:
 1. **Salida resumida en consola:** Con el microservicio, archivo, número de línea, categoría OWASP Top 10, OWASP API, nivel de confianza y severidad.
 2. **`reportes/analisis.json`:** Estructura de datos completa orientada a integración CI/CD.
 3. **`reportes/analisis.html`:** Tablero interactivo con métricas ejecutivas, desglose por microservicio y código de evidencia técnica.
+
+## Validación y Limitaciones
+
+- El dataset distribuido contiene casos controlados documentados en `data/raw/sources_manifest.csv`; las fuentes públicas se usan como referencia, no como afirmación de extracción literal.
+- `group_id` y `content_hash` evitan que variantes equivalentes crucen train, validación y test.
+- El catálogo de las 20 categorías OWASP se encuentra en `data/reference/owasp_catalog.json`. Las categorías sin evidencia o mecanismo estático suficiente están declaradas como `not_evaluated`.
+- Para la demostración externa exigida por la guía, ejecute `python -m src.semma.external_assess <ruta-repositorio-docente>`. El repositorio no debe haber contribuido al entrenamiento.

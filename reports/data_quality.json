@@ -1,0 +1,11 @@
+{
+  "random_seed": 42,
+  "total_records": 529,
+  "partitions": {
+    "train": 368,
+    "val": 83,
+    "test": 78
+  },
+  "shared_groups": 0,
+  "shared_content_hashes": 0
+}

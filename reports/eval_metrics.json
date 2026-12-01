@@ -1,30 +1,30 @@
 {
   "model_evaluated": "Support_Vector_Machine",
-  "test_sample_size": 80,
-  "macro_avg_f1": 1.0,
-  "weighted_avg_f1": 1.0,
-  "accuracy": 1.0,
+  "test_sample_size": 78,
+  "macro_avg_f1": 0.8793859649122807,
+  "weighted_avg_f1": 0.840109086819613,
+  "accuracy": 0.8589743589743589,
   "binary_metrics": {
-    "tp": 58,
-    "tn": 22,
-    "fp": 0,
-    "fn": 0,
-    "precision": 1.0,
-    "recall": 1.0,
-    "f1_score": 1.0
+    "tp": 44,
+    "tn": 23,
+    "fp": 6,
+    "fn": 5,
+    "precision": 0.88,
+    "recall": 0.898,
+    "f1_score": 0.8889
   },
   "per_class_metrics": {
     "BOLA_IDOR": {
       "precision": 1.0,
       "recall": 1.0,
       "f1_score": 1.0,
-      "support": 6.0
+      "support": 4.0
     },
     "BROKEN_AUTHENTICATION": {
-      "precision": 1.0,
+      "precision": 0.45454545454545453,
       "recall": 1.0,
-      "f1_score": 1.0,
-      "support": 4.0
+      "f1_score": 0.625,
+      "support": 5.0
     },
     "COMMAND_INJECTION": {
       "precision": 1.0,
@@ -36,13 +36,13 @@
       "precision": 1.0,
       "recall": 1.0,
       "f1_score": 1.0,
-      "support": 4.0
+      "support": 3.0
     },
     "HARDCODED_SECRET": {
       "precision": 1.0,
       "recall": 1.0,
       "f1_score": 1.0,
-      "support": 5.0
+      "support": 2.0
     },
     "MASS_ASSIGNMENT": {
       "precision": 1.0,
@@ -54,25 +54,25 @@
       "precision": 1.0,
       "recall": 1.0,
       "f1_score": 1.0,
-      "support": 4.0
+      "support": 1.0
     },
     "RATE_LIMIT_ABSENCE": {
       "precision": 1.0,
       "recall": 1.0,
       "f1_score": 1.0,
-      "support": 3.0
+      "support": 6.0
     },
     "SAFE_CODE": {
-      "precision": 1.0,
-      "recall": 1.0,
-      "f1_score": 1.0,
-      "support": 22.0
+      "precision": 0.8214285714285714,
+      "recall": 0.7931034482758621,
+      "f1_score": 0.8070175438596491,
+      "support": 29.0
     },
     "SECURITY_MISCONFIG": {
-      "precision": 1.0,
-      "recall": 1.0,
-      "f1_score": 1.0,
-      "support": 6.0
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1_score": 0.0,
+      "support": 5.0
     },
     "SQL_INJECTION": {
       "precision": 1.0,
@@ -84,13 +84,57 @@
       "precision": 1.0,
       "recall": 1.0,
       "f1_score": 1.0,
-      "support": 5.0
+      "support": 7.0
     },
     "WEAK_CRYPTO_HASH": {
       "precision": 1.0,
       "recall": 1.0,
       "f1_score": 1.0,
-      "support": 6.0
+      "support": 1.0
     }
+  },
+  "owasp_catalog": {
+    "evaluated": [
+      "A01:2025",
+      "A02:2025",
+      "A04:2025",
+      "A05:2025",
+      "A06:2025",
+      "A07:2025",
+      "A10:2025",
+      "API1:2023",
+      "API2:2023",
+      "API3:2023",
+      "API4:2023",
+      "API5:2023",
+      "API7:2023",
+      "API8:2023"
+    ],
+    "not_evaluated": [
+      {
+        "id": "A03:2025",
+        "reason": "El conjunto actual no conserva metadatos de dependencias ni evidencia de cadena de suministro."
+      },
+      {
+        "id": "A08:2025",
+        "reason": "Requiere evidencia de integridad de artefactos o flujos de despliegue ausente en los fragmentos."
+      },
+      {
+        "id": "A09:2025",
+        "reason": "No hay suficientes ejemplos independientes para entrenar y evaluar esta categoría."
+      },
+      {
+        "id": "API6:2023",
+        "reason": "La detección exige análisis de flujos de negocio entre solicitudes, fuera del alcance estático actual."
+      },
+      {
+        "id": "API9:2023",
+        "reason": "Requiere inventario y especificaciones de API completos, no fragmentos aislados."
+      },
+      {
+        "id": "API10:2023",
+        "reason": "No existe evidencia de contratos externos y validación de respuestas en el dataset actual."
+      }
+    ]
   }
 }

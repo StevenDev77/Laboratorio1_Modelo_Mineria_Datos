@@ -7,6 +7,7 @@ genera matriz de confusión y análisis cuantitativo de falsos positivos / falso
 import os
 import sys
 import json
+from pathlib import Path
 import joblib
 import pandas as pd
 import numpy as np
@@ -38,17 +39,18 @@ def run_assess_phase():
     y_test = le.transform(y_test_raw)
 
     y_pred = model.predict(X_test)
-    y_pred_proba = model.predict_proba(X_test)
-
     # 1. Métricas por clase y globales
-    report_dict = classification_report(y_test, y_pred, target_names=le.classes_, output_dict=True, zero_division=0)
-    report_str = classification_report(y_test, y_pred, target_names=le.classes_, zero_division=0)
+    labels = list(range(len(le.classes_)))
+    report_dict = classification_report(
+        y_test, y_pred, labels=labels, target_names=le.classes_, output_dict=True, zero_division=0
+    )
+    report_str = classification_report(y_test, y_pred, labels=labels, target_names=le.classes_, zero_division=0)
 
     print("\n--- INFORME DE CLASIFICACIÓN (CONJUNTO DE PRUEBA) ---")
     print(report_str)
 
     # 2. Matriz de confusión
-    cm = confusion_matrix(y_test, y_pred)
+    cm = confusion_matrix(y_test, y_pred, labels=labels)
     plt.figure(figsize=(12, 10))
     sns.heatmap(
         cm,
@@ -112,13 +114,28 @@ def run_assess_phase():
                 "support": report_dict[cls]["support"]
             }
             for cls in le.classes_
-        }
+        },
+        "owasp_catalog": _catalog_coverage(),
     }
 
     eval_json_path = "reports/eval_metrics.json"
     with open(eval_json_path, "w", encoding="utf-8") as f:
         json.dump(eval_summary, f, indent=2, ensure_ascii=False)
     print(f"[OK] Resumen de evaluación exportado en '{eval_json_path}'")
+
+
+def _catalog_coverage():
+    catalog_path = Path("data/reference/owasp_catalog.json")
+    if not catalog_path.exists():
+        return {"evaluated": [], "not_evaluated": []}
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))["categories"]
+    return {
+        "evaluated": [item["id"] for item in catalog if item["status"] == "evaluated"],
+        "not_evaluated": [
+            {"id": item["id"], "reason": item["reason"]}
+            for item in catalog if item["status"] == "not_evaluated"
+        ],
+    }
 
 if __name__ == "__main__":
     run_assess_phase()
