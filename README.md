@@ -134,7 +134,7 @@ vulnminer scan . --standards owasp2025,api2023 --format json,html --output ./rep
 - **NestJS (`user-service`):** `package.json` (`@nestjs/core`), `nest-cli.json`, `src/app.module.ts`, `src/main.ts`.
 - **Spring Boot (`product-service`):** `pom.xml`, `build.gradle`, `build.gradle.kts`, `src/main/java/`, `application.yml`/`application.properties` (en raíz o `src/main/resources/`).
 - **FastAPI / Python (`order-service`):** `requirements.txt`, `pyproject.toml`, `Pipfile`, `app/main.py`, `src/main.py`.
-- **Configuración e Infraestructura:** `docker-compose.yml`, `Dockerfile`, `.env*`, `openapi.*` / `swagger.*`.
+- **Configuración e Infraestructura:** `docker-compose.yml`, `Dockerfile`, `openapi.*` / `swagger.*` *(carpetas y archivos sensibles como `.env`, `keys`, `node_modules`, `dist` y `.git` se excluyen automáticamente)*.
 
 ---
 
@@ -188,18 +188,59 @@ La interfaz web proporciona:
 
 ### Sintaxis General
 ```bash
-python vulnminer.py scan <RUTA_PROYECTO> --standards <STANDARDS> --format <FORMATS> --output <DIRECTORIO_REPORTES>
+vulnminer scan [RUTA_PROYECTO] [OPCIONES]
 ```
 
-### Ejemplo de Escaneo sobre el Proyecto de Microservicios de Prueba
+### Opciones de `vulnminer scan`
+
+| Opción | Valor por defecto | Descripción |
+| :--- | :--- | :--- |
+| `path` | `.` | Ruta del directorio raíz del proyecto a analizar. |
+| `--standards` | `owasp2025,api2023` | Estándares a evaluar (`owasp2025`, `api2023` o ambos separados por coma). |
+| `--format` | `json,html` | Formatos de reporte a generar (`json`, `html` o `json,html`). |
+| `--output` | `./reportes` | Carpeta de destino para `analisis.json` y `analisis.html`. |
+| `--fail-on` | `Alta` | Severidad mínima bloqueante (`Critica`/`Crítica`, `Alta`, `Media`, `Baja`). Bloquea hallazgos con severidad `>=` al umbral. |
+| `--no-fail` | Desactivado | Modo informativo: reporta todos los hallazgos pero devuelve siempre código `0` (salvo errores de ejecución). |
+| `--diff-base <ref>` | `None` | Analiza únicamente los archivos modificados entre `<ref>` y `HEAD` (`git diff --name-only --diff-filter=ACMR <ref>...HEAD`), preservando el descubrimiento completo de microservicios. |
+| `--changed-files <archivo.txt>` | `None` | Alternativa incremental: lee una lista de rutas modificadas (una por línea). |
+| `--commit <sha>` | `git rev-parse HEAD` | SHA del commit evaluado. Si se omite, intenta resolver `HEAD` automáticamente o deja `null`. |
+| `--branch-source <nombre>` | `None` | Nombre de la rama origen del Pull Request (ej. `feature/login`). |
+| `--branch-target <nombre>` | `None` | Nombre de la rama destino del Pull Request (ej. `dev`). |
+| `--pr-number <n>` | `None` | Número identificador del Pull Request. |
+| `--include-snippets` | Desactivado | Incluye el fragmento de código fuente (`evidence`) en JSON y HTML. Apagado por defecto para no exponer código ni secretos en artefactos CI o notificaciones. |
+| `--verbose` | Desactivado | Muestra el stack trace completo en `stderr` ante errores internos. |
+
+### Códigos de Salida
+
+| Código | `overall_result` | Significado |
+| :---: | :---: | :--- |
+| `0` | `PASS` | Análisis completado sin hallazgos bloqueantes según la política activa (o ejecutado con `--no-fail`, o diff sin archivos analizables). |
+| `1` | `FAIL` | Análisis completado con al menos un hallazgo cuya severidad es `>=` al umbral de `--fail-on`. |
+| `2` | `ERROR` | El análisis no pudo completarse (ruta inexistente, `--standards` inválido, modelo ausente, referencia git inválida o excepción no controlada). Se escribe igualmente `analisis.json` con `"overall_result": "ERROR"` y el detalle en `"error"`. |
+
+*(Los mensajes de error y trazas van a `stderr`; el resumen y la línea final `RESULTADO: PASS|FAIL|ERROR (código N)` se emiten en `stdout`).*
+
+### Ejemplo de Uso en CI / GitHub Actions (Pull Requests)
+```bash
+vulnminer scan . --diff-base origin/dev --commit $SHA --fail-on Alta --format json --output ./reportes
+```
+
+Con metadatos completos del Pull Request:
+```bash
+vulnminer scan . \
+  --diff-base origin/dev \
+  --commit "$GITHUB_SHA" \
+  --branch-source "$GITHUB_HEAD_REF" \
+  --branch-target "$GITHUB_BASE_REF" \
+  --pr-number "$PR_NUMBER" \
+  --fail-on Alta \
+  --format json,html \
+  --output ./reportes
+```
+
+### Ejemplo de Escaneo Local sobre el Proyecto de Prueba
 ```bash
 python vulnminer.py scan test_microservices --standards owasp2025,api2023 --format json,html --output ./reportes
-```
-
-### Ejecución directa desde el directorio del proyecto a analizar:
-```bash
-cd test_microservices
-vulnminer scan . --standards owasp2025,api2023 --format json,html --output ./reportes
 ```
 
 En sistemas Windows también está disponible `vulnminer.bat`:
@@ -209,11 +250,65 @@ vulnminer.bat scan test_microservices --output ./reportes
 
 ---
 
+## 📄 Contrato del Reporte JSON (`analisis.json`)
+
+El pipeline CI/CD consume `analisis.json` con el siguiente esquema garantizado:
+
+```json
+{
+  "tool": "vulnminer",
+  "version": "1.0.0",
+  "commit": "a8c42f1...",
+  "branch_source": "feature/login",
+  "branch_target": "dev",
+  "pr_number": 25,
+  "overall_result": "PASS | FAIL | ERROR",
+  "exit_code": 0,
+  "fail_on": "Alta",
+  "project_name": "mi-proyecto",
+  "microservices": ["auth-service"],
+  "files_analyzed_count": 3,
+  "findings_count": 2,
+  "blocking_findings_count": 1,
+  "findings": [
+    {
+      "microservice": "auth-service",
+      "file": "src/controllers/user.ts",
+      "line": 42,
+      "category": "A01:2025 Broken Access Control",
+      "owasp_top10": "A01:2025",
+      "owasp_api": "API1:2023",
+      "severity": "Alta",
+      "confidence": 0.82,
+      "description": "Autorización insuficiente a nivel de objeto (BOLA/IDOR)",
+      "recommendation": "Verificar en cada endpoint que el identificador del recurso solicitado pertenezca al usuario autenticado antes de leer o modificar datos.",
+      "blocking": true
+    }
+  ],
+  "error": null
+}
+```
+
+- `file` siempre es ruta relativa a la raíz del proyecto analizado con separador `/`.
+- Si un archivo no pertenece a ningún microservicio detectado, `microservice` toma el valor `"(raíz)"`.
+- Por seguridad, no se incluyen fragmentos de código ni secretos salvo que se indique explícitamente `--include-snippets`.
+
+---
+
+## 🧪 Ejecución de Pruebas Automatizadas
+
+```bash
+pip install -e ".[dev]"
+pytest
+```
+
+---
+
 ## 📊 Reportes Generados
 Al finalizar el análisis, VulnMiner genera:
-1. **Salida resumida en consola:** Con el microservicio, archivo, número de línea, categoría OWASP Top 10, OWASP API, nivel de confianza y severidad.
-2. **`reportes/analisis.json`:** Estructura de datos completa orientada a integración CI/CD.
-3. **`reportes/analisis.html`:** Tablero interactivo con métricas ejecutivas, desglose por microservicio y código de evidencia técnica.
+1. **Salida resumida en consola (`stdout`):** Microservicio, archivo, línea, categoría OWASP, confianza, severidad, carácter bloqueante y línea final `RESULTADO: PASS|FAIL|ERROR (código N)`.
+2. **`reportes/analisis.json`:** Estructura de datos completa conforme al contrato de integración CI/CD.
+3. **`reportes/analisis.html`:** Tablero ejecutivo con el estado global (`PASS`/`FAIL`/`ERROR`), métricas por severidad y hallazgos clasificados.
 
 ## Validación y Limitaciones
 
