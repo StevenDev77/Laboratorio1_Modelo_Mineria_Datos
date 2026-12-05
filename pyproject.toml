@@ -17,6 +17,11 @@ dependencies = [
   "seaborn>=0.13",
 ]
 
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+]
+
 [project.scripts]
 vulnminer = "src.cli:main"
 
