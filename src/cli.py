@@ -5,6 +5,7 @@ en arquitecturas de microservicios.
 """
 
 import argparse
+import math
 import os
 import subprocess
 import sys
@@ -59,6 +60,25 @@ def is_finding_blocking(severity: str, fail_on: Optional[str], no_fail: bool = F
         return False
     canonical_sev = SEVERITY_ALIASES.get(str(severity).strip().lower(), str(severity).strip())
     return SEVERITY_RANKS.get(canonical_sev, 0) >= SEVERITY_RANKS.get(fail_on, 99)
+
+
+def parse_min_confidence(value: Any) -> float:
+    if value is None or isinstance(value, bool):
+        raise ValueError("El valor de --min-confidence debe ser un número entre 0.0 y 1.0.")
+    text = str(value).strip()
+    if not text:
+        raise ValueError("El valor de --min-confidence no puede estar vacío (rango 0.0 a 1.0).")
+    try:
+        parsed = float(text)
+    except ValueError as exc:
+        raise ValueError(
+            f"Valor no numérico para --min-confidence: '{value}'. Use un número entre 0.0 y 1.0."
+        ) from exc
+    if math.isnan(parsed) or math.isinf(parsed) or parsed < 0.0 or parsed > 1.0:
+        raise ValueError(
+            f"Valor fuera de rango para --min-confidence: {parsed}. Debe estar entre 0.0 y 1.0."
+        )
+    return parsed
 
 
 def _parse_pr_number(pr_number: Any) -> Optional[int]:
@@ -184,6 +204,7 @@ def run_scan(
     *,
     fail_on: str = "Alta",
     no_fail: bool = False,
+    min_confidence: Any = 0.60,
     diff_base: Optional[str] = None,
     changed_files: Optional[str] = None,
     commit: Optional[str] = None,
@@ -203,6 +224,7 @@ def run_scan(
     clean_branch_target = _clean_optional_str(branch_target)
 
     effective_fail_on: Optional[str] = "Alta"
+    parsed_min_confidence: Optional[float] = None
     parsed_pr_number: Optional[int] = None
     formats_list = [fmt.strip().lower() for fmt in str(formats).split(",") if fmt.strip()]
 
@@ -213,6 +235,7 @@ def run_scan(
 
         normalized_threshold = normalize_severity(fail_on)
         effective_fail_on = None if no_fail else normalized_threshold
+        parsed_min_confidence = parse_min_confidence(min_confidence)
         parsed_pr_number = _parse_pr_number(pr_number)
 
         enabled_standards = {
@@ -256,7 +279,11 @@ def run_scan(
 
         # 3. Clasificación con modelo de minería de datos
         classifier = VulnerabilityClassifierEngine()
-        findings = classifier.predict_candidates(all_candidates, standards=enabled_standards)
+        findings = classifier.predict_candidates(
+            all_candidates,
+            confidence_threshold=parsed_min_confidence,
+            standards=enabled_standards,
+        )
 
         blocking_count = 0
         formatted_findings = []
@@ -291,6 +318,7 @@ def run_scan(
             "overall_result": overall_result,
             "exit_code": exit_code,
             "fail_on": effective_fail_on,
+            "min_confidence": parsed_min_confidence,
             "project_name": project_name,
             "root_path": structure["root_path"],
             "microservices_count": structure["total_services"],
@@ -339,6 +367,7 @@ def run_scan(
             "overall_result": "ERROR",
             "exit_code": 2,
             "fail_on": effective_fail_on,
+            "min_confidence": parsed_min_confidence,
             "project_name": project_name,
             "root_path": abs_target,
             "microservices_count": 0,
@@ -417,6 +446,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Modo informativo: reporta hallazgos pero devuelve siempre código 0 salvo errores",
     )
     scan_parser.add_argument(
+        "--min-confidence",
+        default=0.60,
+        metavar="<float>",
+        help="Confianza mínima del modelo entre 0.0 y 1.0 para reportar un hallazgo (por defecto 0.60)",
+    )
+    scan_parser.add_argument(
         "--diff-base",
         default=None,
         metavar="<ref>",
@@ -487,6 +522,7 @@ def main(argv: Optional[List[str]] = None) -> None:
                 args.output,
                 fail_on=args.fail_on,
                 no_fail=args.no_fail,
+                min_confidence=args.min_confidence,
                 diff_base=args.diff_base,
                 changed_files=args.changed_files,
                 commit=args.commit,

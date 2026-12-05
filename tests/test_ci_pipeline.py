@@ -46,6 +46,16 @@ export function getHealthStatus(uptimeSeconds: number): HealthStatus {
 }
 """
 
+BORDERLINE_CONFIDENCE_TS_SNIPPET = """\
+import fs from "fs";
+import jwt from "jsonwebtoken";
+
+export function verifyToken(token: string): any {
+  const publicKey = fs.readFileSync("/etc/keys/pub.pem");
+  return jwt.verify(token, publicKey, { algorithms: ["RS256"] });
+}
+"""
+
 
 def _create_clean_project(root: Path) -> Path:
     svc = root / "auth-service"
@@ -349,6 +359,7 @@ def test_json_report_contains_all_contract_keys(tmp_path: Path) -> None:
         "overall_result",
         "exit_code",
         "fail_on",
+        "min_confidence",
         "project_name",
         "microservices",
         "files_analyzed_count",
@@ -364,6 +375,7 @@ def test_json_report_contains_all_contract_keys(tmp_path: Path) -> None:
     assert report["branch_source"] == "feature/login"
     assert report["branch_target"] == "dev"
     assert report["pr_number"] == 25
+    assert report["min_confidence"] == 0.6
     assert report["error"] is None
 
     expected_finding_keys = {
@@ -437,4 +449,80 @@ def test_changed_files_and_include_snippets_options(tmp_path: Path) -> None:
     assert code_vuln == 1
     rep_vuln = json.loads((out_snippets / "analisis.json").read_text(encoding="utf-8"))
     assert all("evidence" in f for f in rep_vuln["findings"])
+
+
+def test_min_confidence_filters_borderline_finding(tmp_path: Path) -> None:
+    project_dir = tmp_path / "borderline_proj"
+    svc = project_dir / "auth-service"
+    svc.mkdir(parents=True)
+    (svc / "package.json").write_text(
+        json.dumps({"name": "auth-service", "dependencies": {"express": "^4.18.0"}}),
+        encoding="utf-8",
+    )
+    (svc / "jwt.ts").write_text(BORDERLINE_CONFIDENCE_TS_SNIPPET, encoding="utf-8")
+
+    out_055 = tmp_path / "out_055"
+    with pytest.raises(SystemExit) as exc_055:
+        main(
+            [
+                "scan",
+                str(project_dir),
+                "--min-confidence",
+                "0.55",
+                "--format",
+                "json",
+                "--output",
+                str(out_055),
+            ]
+        )
+    assert exc_055.value.code == 1
+    rep_055 = json.loads((out_055 / "analisis.json").read_text(encoding="utf-8"))
+    assert rep_055["min_confidence"] == 0.55
+    assert rep_055["findings_count"] >= 1
+    assert all(0.55 <= f["confidence"] < 0.60 for f in rep_055["findings"])
+
+    out_060 = tmp_path / "out_060"
+    with pytest.raises(SystemExit) as exc_060:
+        main(
+            [
+                "scan",
+                str(project_dir),
+                "--min-confidence",
+                "0.60",
+                "--format",
+                "json",
+                "--output",
+                str(out_060),
+            ]
+        )
+    assert exc_060.value.code == 0
+    rep_060 = json.loads((out_060 / "analisis.json").read_text(encoding="utf-8"))
+    assert rep_060["min_confidence"] == 0.60
+    assert rep_060["overall_result"] == "PASS"
+    assert rep_060["findings_count"] == 0
+
+
+@pytest.mark.parametrize("bad_value", ["-0.1", "1.5", "abc"])
+def test_min_confidence_invalid_value_returns_2(tmp_path: Path, bad_value: str) -> None:
+    project_dir = _create_clean_project(tmp_path / f"proj_{bad_value}")
+    out_dir = tmp_path / f"out_{bad_value}"
+
+    with pytest.raises(SystemExit) as exc_info:
+        main(
+            [
+                "scan",
+                str(project_dir),
+                f"--min-confidence={bad_value}",
+                "--format",
+                "json",
+                "--output",
+                str(out_dir),
+            ]
+        )
+
+    assert exc_info.value.code == 2
+    report = json.loads((out_dir / "analisis.json").read_text(encoding="utf-8"))
+    assert report["overall_result"] == "ERROR"
+    assert report["exit_code"] == 2
+
 

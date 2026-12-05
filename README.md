@@ -201,6 +201,7 @@ vulnminer scan [RUTA_PROYECTO] [OPCIONES]
 | `--output` | `./reportes` | Carpeta de destino para `analisis.json` y `analisis.html`. |
 | `--fail-on` | `Alta` | Severidad mínima bloqueante (`Critica`/`Crítica`, `Alta`, `Media`, `Baja`). Bloquea hallazgos con severidad `>=` al umbral. |
 | `--no-fail` | Desactivado | Modo informativo: reporta todos los hallazgos pero devuelve siempre código `0` (salvo errores de ejecución). |
+| `--min-confidence <float>` | `0.60` | Confianza mínima del modelo (rango `0.0` a `1.0`) para reportar un hallazgo. Valores fuera de rango o no numéricos devuelven código `2`. |
 | `--diff-base <ref>` | `None` | Analiza únicamente los archivos modificados entre `<ref>` y `HEAD` (`git diff --name-only --diff-filter=ACMR <ref>...HEAD`), preservando el descubrimiento completo de microservicios. |
 | `--changed-files <archivo.txt>` | `None` | Alternativa incremental: lee una lista de rutas modificadas (una por línea). |
 | `--commit <sha>` | `git rev-parse HEAD` | SHA del commit evaluado. Si se omite, intenta resolver `HEAD` automáticamente o deja `null`. |
@@ -234,6 +235,7 @@ vulnminer scan . \
   --branch-target "$GITHUB_BASE_REF" \
   --pr-number "$PR_NUMBER" \
   --fail-on Alta \
+  --min-confidence 0.60 \
   --format json,html \
   --output ./reportes
 ```
@@ -265,6 +267,7 @@ El pipeline CI/CD consume `analisis.json` con el siguiente esquema garantizado:
   "overall_result": "PASS | FAIL | ERROR",
   "exit_code": 0,
   "fail_on": "Alta",
+  "min_confidence": 0.6,
   "project_name": "mi-proyecto",
   "microservices": ["auth-service"],
   "files_analyzed_count": 3,

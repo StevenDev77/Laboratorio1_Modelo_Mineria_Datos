@@ -123,7 +123,7 @@ class VulnerabilityClassifierEngine:
     def predict_candidates(
         self,
         candidates: List[Dict[str, Any]],
-        confidence_threshold: float = 0.55,
+        confidence_threshold: float = 0.60,
         standards: set[str] | None = None,
     ) -> List[Dict[str, Any]]:
         if not candidates:
