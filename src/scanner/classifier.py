@@ -39,6 +39,29 @@ EVIDENCE_PATTERNS = {
     "EXCEPTIONAL_HANDLING": r"(except\s+exception|catch\s*\(|traceback\.format_exc)",
 }
 
+OWASP_CATEGORY_NAMES = {
+    "A01:2025": "A01:2025 Broken Access Control",
+    "A02:2025": "A02:2025 Security Misconfiguration",
+    "A03:2025": "A03:2025 Software Supply Chain Failures",
+    "A04:2025": "A04:2025 Cryptographic Failures",
+    "A05:2025": "A05:2025 Injection",
+    "A06:2025": "A06:2025 Insecure Design",
+    "A07:2025": "A07:2025 Authentication Failures",
+    "A08:2025": "A08:2025 Software or Data Integrity Failures",
+    "A09:2025": "A09:2025 Security Logging and Alerting Failures",
+    "A10:2025": "A10:2025 Mishandling of Exceptional Conditions",
+    "API1:2023": "API1:2023 Broken Object Level Authorization",
+    "API2:2023": "API2:2023 Broken Authentication",
+    "API3:2023": "API3:2023 Broken Object Property Level Authorization",
+    "API4:2023": "API4:2023 Unrestricted Resource Consumption",
+    "API5:2023": "API5:2023 Broken Function Level Authorization",
+    "API6:2023": "API6:2023 Unrestricted Access to Sensitive Business Flows",
+    "API7:2023": "API7:2023 Server Side Request Forgery",
+    "API8:2023": "API8:2023 Security Misconfiguration",
+    "API9:2023": "API9:2023 Improper Inventory Management",
+    "API10:2023": "API10:2023 Unsafe Consumption of APIs",
+}
+
 class VulnerabilityClassifierEngine:
     def __init__(self, model_dir: str = None, data_dir: str = None):
         base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
@@ -52,6 +75,7 @@ class VulnerabilityClassifierEngine:
         self.encoder_path = os.path.join(model_dir, "label_encoder.joblib")
         self.model_path = os.path.join(model_dir, "vulnerability_classifier.joblib")
         self.mapping_path = os.path.join(data_dir, "cwe_owasp_mapping.json")
+        self.catalog_path = os.path.join(base_dir, "data", "reference", "owasp_catalog.json")
 
         self._load_artifacts()
 
@@ -66,6 +90,19 @@ class VulnerabilityClassifierEngine:
         with open(self.mapping_path, "r", encoding="utf-8") as f:
             mapping_data = json.load(f)
             self.mappings = {m["cwe"]: m for m in mapping_data["mappings"]}
+
+        self.owasp_names = dict(OWASP_CATEGORY_NAMES)
+        if os.path.exists(self.catalog_path):
+            try:
+                with open(self.catalog_path, "r", encoding="utf-8") as f:
+                    catalog_data = json.load(f)
+                for entry in catalog_data.get("categories", []):
+                    cat_id = entry.get("id")
+                    cat_name = entry.get("name")
+                    if cat_id and cat_name:
+                        self.owasp_names[cat_id] = f"{cat_id} {cat_name}"
+            except (OSError, json.JSONDecodeError):
+                pass
 
         # Mapeo por categoría técnica
         self.cat_to_cwe = {
@@ -114,8 +151,9 @@ class VulnerabilityClassifierEngine:
             evidence_pattern = EVIDENCE_PATTERNS.get(predicted_class)
             if evidence_pattern and not re.search(evidence_pattern, cand["snippet"], re.IGNORECASE | re.DOTALL):
                 continue
-            finding_line = cand.get("evidence_line", cand["start_line"])
-            loc_key = (cand["file"], finding_line, predicted_class)
+            finding_line = int(cand.get("evidence_line", cand["start_line"]))
+            rel_file = str(cand["file"]).replace("\\", "/")
+            loc_key = (rel_file, finding_line, predicted_class)
             if loc_key in seen_locations:
                 continue
             seen_locations.add(loc_key)
@@ -132,25 +170,41 @@ class VulnerabilityClassifierEngine:
                 owasp_api = "N/A"
             if owasp_top10 == "N/A" and owasp_api == "N/A":
                 continue
+
+            if owasp_top10 != "N/A":
+                owasp_category = self.owasp_names.get(owasp_top10, owasp_top10)
+            else:
+                owasp_category = self.owasp_names.get(owasp_api, owasp_api)
+
+            raw_service = cand.get("service")
+            microservice = (
+                "(raíz)"
+                if not raw_service or str(raw_service).strip() in {"", "infrastructure"}
+                else str(raw_service)
+            )
             severity = cwe_info.get("severity", "Media")
             recommendation = cwe_info.get("recommendation", "Revisar y corregir conforme a guías OWASP.")
             problem_desc = CATEGORY_DESCRIPTIONS.get(predicted_class, cwe_info.get("description", "Vulnerabilidad potencial detectada"))
 
             finding = {
                 "id": f"HALLAZGO_{finding_counter:03d}",
-                "service": cand["service"],
-                "file": cand["file"],
+                "microservice": microservice,
+                "service": microservice,
+                "file": rel_file,
                 "line": finding_line,
-                "category": predicted_class,
+                "category": owasp_category,
+                "technical_category": predicted_class,
                 "cwe": cwe_id,
                 "owasp_top10": owasp_top10,
                 "owasp_api": owasp_api,
+                "description": problem_desc,
                 "problem": problem_desc,
                 "confidence": round(confidence, 2),
                 "severity": severity,
                 "status": "Requiere verificación",
                 "evidence": cand["snippet"],
-                "recommendation": recommendation
+                "recommendation": recommendation,
+                "blocking": False,
             }
             findings.append(finding)
             finding_counter += 1

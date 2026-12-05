@@ -645,10 +645,10 @@
                         <p class="mb-1"><strong>Servicio:</strong> <code>${f.service}</code> | <strong>Archivo:</strong> <code>${f.file}</code> (Línea: ${f.line})</p>
                         <p class="mb-1"><strong>Problema:</strong> ${f.problem}</p>
                         <p class="mb-2 text-success"><strong><i class="fa-solid fa-wrench me-1"></i>Recomendación:</strong> ${f.recommendation}</p>
-                        <details>
+                        ${f.evidence ? `<details>
                             <summary class="text-primary fw-bold" style="cursor: pointer;">Ver Evidencia Técnica de Código</summary>
                             <pre class="code-block"><code>${escapeHtml(f.evidence)}</code></pre>
-                        </details>
+                        </details>` : ''}
                     </div>
                 `;
                 list.appendChild(card);

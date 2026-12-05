@@ -37,11 +37,12 @@ def extract_code_candidates(file_info: Dict[str, Any]) -> List[Dict[str, Any]]:
         if not chunk_text or len(chunk_text) < 15:
             continue
 
-        start_line = i + 1
+        first_non_empty = next((offset for offset, raw in enumerate(chunk_lines) if raw.strip()), 0)
+        start_line = int(i + first_non_empty + 1)
 
         candidates.append({
             "service": file_info["service"],
-            "file": file_info["relative_path"],
+            "file": str(file_info["relative_path"]).replace("\\", "/"),
             "start_line": start_line,
             "snippet": chunk_text
         })
@@ -69,9 +70,9 @@ def extract_code_candidates(file_info: Dict[str, Any]) -> List[Dict[str, Any]]:
 
             candidates.append({
                 "service": file_info["service"],
-                "file": file_info["relative_path"],
-                "start_line": idx + 1,
-                "evidence_line": idx + 1,
+                "file": str(file_info["relative_path"]).replace("\\", "/"),
+                "start_line": int(idx + 1),
+                "evidence_line": int(idx + 1),
                 "snippet": context_snippet
             })
 

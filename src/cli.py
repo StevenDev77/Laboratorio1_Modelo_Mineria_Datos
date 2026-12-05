@@ -18,6 +18,7 @@ from src.scanner.classifier import VulnerabilityClassifierEngine
 from src.scanner.discovery import discover_project_structure
 from src.scanner.extractor import extract_code_candidates
 from src.scanner.reporter import (
+    format_finding_for_output,
     generate_html_report,
     generate_json_report,
     render_console_summary,
@@ -258,6 +259,7 @@ def run_scan(
         findings = classifier.predict_candidates(all_candidates, standards=enabled_standards)
 
         blocking_count = 0
+        formatted_findings = []
         for finding in findings:
             blocking = is_finding_blocking(
                 finding.get("severity", "Media"),
@@ -267,6 +269,10 @@ def run_scan(
             finding["blocking"] = blocking
             if blocking:
                 blocking_count += 1
+            formatted_findings.append(
+                format_finding_for_output(finding, include_snippets=include_snippets)
+            )
+        findings = formatted_findings
 
         if blocking_count > 0 and not no_fail:
             overall_result = "FAIL"
