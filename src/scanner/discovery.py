@@ -42,10 +42,6 @@ SUPPORTED_FILENAMES = {
     "openapi.yml": "api_definition",
     "swagger.yaml": "api_definition",
     "swagger.yml": "api_definition",
-    ".env": "env_config",
-    ".env.local": "env_config",
-    ".env.production": "env_config",
-    ".env.development": "env_config",
 }
 
 IGNORED_DIRS = {
@@ -66,6 +62,8 @@ IGNORED_DIRS = {
     ".next",
     ".pytest_cache",
     ".mypy_cache",
+    "keys",
+    ".env",
 }
 
 IGNORED_FILENAMES = {
@@ -99,10 +97,12 @@ GENERIC_NON_SERVICE_DIRS = {
     "infra",
     "deploy",
     "nginx",
+    "keys",
 }
 
 SERVICE_INDICATORS = {
     "package.json": "Node.js / Express / NestJS",
+    "tsconfig.json": "Node.js / TypeScript",
     "nest-cli.json": "Node.js / NestJS (TypeScript)",
     "requirements.txt": "Python / FastAPI / Flask",
     "pyproject.toml": "Python / FastAPI / Flask",
@@ -126,6 +126,9 @@ NESTED_SERVICE_MARKERS = {
     os.path.join("src", "main.py"): "Python / FastAPI / Flask",
     os.path.join("src", "app.module.ts"): "Node.js / NestJS (TypeScript)",
     os.path.join("src", "main.ts"): "Node.js / TypeScript",
+    os.path.join("src", "index.ts"): "Node.js / TypeScript",
+    os.path.join("src", "server.ts"): "Node.js / TypeScript",
+    os.path.join("src", "app.ts"): "Node.js / TypeScript",
 }
 
 
@@ -194,12 +197,13 @@ def _is_analyzable_filename(filename: str) -> bool:
     fname_lower = filename.lower()
     if fname_lower in IGNORED_FILENAMES:
         return False
+    if fname_lower == ".env" or fname_lower.startswith(".env."):
+        return False
     ext = os.path.splitext(filename)[1].lower()
     return (
         ext in SUPPORTED_EXTENSIONS
         or fname_lower in SUPPORTED_FILENAMES
         or fname_lower.startswith("dockerfile")
-        or fname_lower.startswith(".env")
     )
 
 
@@ -278,13 +282,15 @@ def discover_project_structure(root_path: str) -> Dict[str, Any]:
             _register_service(microservices, parent_entry.name, parent_entry.path, ["Microservice / Gateway"])
 
     # Si no se identificaron subcarpetas de servicios, tratar la raíz como un microservicio único
+    # únicamente si contiene indicadores explícitos de servicio.
     if not microservices:
-        root_techs = _detect_service_technologies(root_path) or ["Generic Microservice / Monorepo"]
-        microservices[project_name] = {
-            "path": root_path,
-            "technologies": root_techs,
-            "files": [],
-        }
+        root_techs = _detect_service_technologies(root_path)
+        if root_techs:
+            microservices[project_name] = {
+                "path": root_path,
+                "technologies": root_techs,
+                "files": [],
+            }
 
     # Ordenar de ruta más específica (más larga) a más general para asignar archivos correctamente
     ordered_services = sorted(
@@ -306,7 +312,7 @@ def discover_project_structure(root_path: str) -> Dict[str, Any]:
             full_path = os.path.join(dirpath, f)
             rel_path = os.path.relpath(full_path, root_path)
 
-            assigned_service = "infrastructure"
+            assigned_service = "(raíz)"
             for s_name, s_info in ordered_services:
                 try:
                     common = os.path.commonpath([s_info["path"], full_path])

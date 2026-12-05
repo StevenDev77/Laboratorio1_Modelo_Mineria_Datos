@@ -9,7 +9,7 @@ import os
 import subprocess
 import sys
 import traceback
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 # Asegurar importación de módulos internos
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -103,6 +103,78 @@ def _clean_optional_str(value: Optional[str]) -> Optional[str]:
     return stripped if stripped else None
 
 
+def validate_git_ref(ref: str) -> str:
+    if not isinstance(ref, str) or not ref.strip():
+        raise ValueError("El valor de --diff-base no puede estar vacío.")
+    if ref.startswith("-") or any(ch.isspace() for ch in ref) or "\x00" in ref:
+        raise ValueError(
+            f"Referencia git inválida en --diff-base ('{ref}'): no puede iniciar con '-' ni contener espacios."
+        )
+    return ref
+
+
+def _resolve_git_repo_root(target_path: str) -> str:
+    proc = subprocess.run(
+        ["git", "-C", target_path, "rev-parse", "--show-toplevel"],
+        shell=False,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0 or not proc.stdout.strip():
+        detail = proc.stderr.strip() or "el directorio no pertenece a un repositorio git válido"
+        raise RuntimeError(f"Error de git obteniendo la raíz del repositorio: {detail}")
+    return os.path.realpath(proc.stdout.strip())
+
+
+def _collect_changed_paths_from_git(target_path: str, diff_base: str) -> Set[str]:
+    safe_ref = validate_git_ref(diff_base)
+    repo_root = _resolve_git_repo_root(target_path)
+    proc = subprocess.run(
+        ["git", "-C", repo_root, "diff", "--name-only", "--diff-filter=ACMR", f"{safe_ref}...HEAD"],
+        shell=False,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        detail = proc.stderr.strip() or f"no se pudo comparar contra '{safe_ref}'"
+        raise RuntimeError(f"Error ejecutando git diff contra '{safe_ref}': {detail}")
+
+    changed: Set[str] = set()
+    for raw_line in proc.stdout.splitlines():
+        rel = raw_line.strip()
+        if rel:
+            changed.add(os.path.realpath(os.path.join(repo_root, rel)))
+    return changed
+
+
+def _collect_changed_paths_from_file(target_path: str, changed_files_path: str) -> Set[str]:
+    if not os.path.isfile(changed_files_path):
+        raise FileNotFoundError(f"El archivo indicado en --changed-files no existe: {changed_files_path}")
+
+    base_dirs = [os.path.realpath(target_path)]
+    try:
+        repo_root = _resolve_git_repo_root(target_path)
+        if repo_root not in base_dirs:
+            base_dirs.insert(0, repo_root)
+    except RuntimeError:
+        pass
+
+    changed: Set[str] = set()
+    with open(changed_files_path, "r", encoding="utf-8") as handle:
+        for raw_line in handle:
+            entry = raw_line.strip()
+            if not entry:
+                continue
+            if os.path.isabs(entry):
+                changed.add(os.path.realpath(entry))
+            else:
+                for base_dir in base_dirs:
+                    changed.add(os.path.realpath(os.path.join(base_dir, entry)))
+    return changed
+
+
 def run_scan(
     target_path: str,
     standards: str = "owasp2025,api2023",
@@ -111,6 +183,8 @@ def run_scan(
     *,
     fail_on: str = "Alta",
     no_fail: bool = False,
+    diff_base: Optional[str] = None,
+    changed_files: Optional[str] = None,
     commit: Optional[str] = None,
     branch_source: Optional[str] = None,
     branch_target: Optional[str] = None,
@@ -153,10 +227,25 @@ def run_scan(
         if not os.path.isdir(abs_target):
             raise NotADirectoryError(f"La ruta especificada no es un directorio: {raw_target}")
 
-        # 1. Descubrimiento del proyecto
+        if diff_base is not None and changed_files is not None:
+            raise ValueError("No se pueden combinar --diff-base y --changed-files en una misma ejecución.")
+
+        changed_abs_paths: Optional[Set[str]] = None
+        if diff_base is not None:
+            changed_abs_paths = _collect_changed_paths_from_git(abs_target, diff_base)
+        elif changed_files is not None:
+            changed_abs_paths = _collect_changed_paths_from_file(abs_target, changed_files)
+
+        # 1. Descubrimiento completo del proyecto (preserva asignación de microservicios)
         structure = discover_project_structure(abs_target)
         project_name = structure["project_name"]
         files = structure["analyzable_files"]
+        if changed_abs_paths is not None:
+            files = [
+                f_info
+                for f_info in files
+                if os.path.realpath(f_info["absolute_path"]) in changed_abs_paths
+            ]
 
         # 2. Extracción de candidatos
         all_candidates = []
@@ -322,6 +411,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Modo informativo: reporta hallazgos pero devuelve siempre código 0 salvo errores",
     )
     scan_parser.add_argument(
+        "--diff-base",
+        default=None,
+        metavar="<ref>",
+        help="Analizar solo archivos cambiados entre <ref> y HEAD (git diff --diff-filter=ACMR)",
+    )
+    scan_parser.add_argument(
+        "--changed-files",
+        default=None,
+        metavar="<archivo.txt>",
+        help="Ruta a un archivo con la lista de archivos modificados (uno por línea)",
+    )
+    scan_parser.add_argument(
         "--commit",
         default=None,
         help="SHA del commit analizado (si se omite, intenta git rev-parse HEAD)",
@@ -380,6 +481,8 @@ def main(argv: Optional[List[str]] = None) -> None:
                 args.output,
                 fail_on=args.fail_on,
                 no_fail=args.no_fail,
+                diff_base=args.diff_base,
+                changed_files=args.changed_files,
                 commit=args.commit,
                 branch_source=args.branch_source,
                 branch_target=args.branch_target,
